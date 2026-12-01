@@ -2746,6 +2746,95 @@ class TestCogAndNonGitFormatting(unittest.TestCase):
             mock_lit_format.assert_not_called()
 
 
+class TestCrowbarFormat(unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.test_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.test_dir)
+        self.pkg_dir = os.path.join(self.test_dir, "third_party", "foo")
+        os.makedirs(self.pkg_dir)
+        with open(
+            os.path.join(self.pkg_dir, "crowbar.txtpb"), "w", encoding="utf-8"
+        ) as f:
+            f.write("")
+        self.other_dir = os.path.join(self.test_dir, "components", "bar")
+        os.makedirs(self.other_dir)
+
+    @mock.patch("subprocess2.call", return_value=0)
+    def testRunCrowbarFormatInPlace(self, mock_call):
+        opts = mock.Mock(dry_run=False, diff=False, stdin_filename=None)
+        files = [
+            "third_party/foo/crowbar.txtpb",
+            "third_party/foo/copy.bara.sky",
+            "components/bar/copy.bara.sky",
+            "components/bar/other.txtpb",
+        ]
+        ret = cl_format._RunCrowbarFormat(opts, files, self.test_dir, None)
+        self.assertEqual(ret, 0)
+        mock_call.assert_called_once_with(
+            [
+                mock.ANY,
+                "fmt",
+                "--no-dry-run",
+                "third_party/foo/crowbar.txtpb",
+                "third_party/foo/copy.bara.sky",
+            ],
+            cwd=self.test_dir,
+        )
+
+    @mock.patch("subprocess2.call")
+    def testRunCrowbarFormatDryRun(self, mock_call):
+        opts = mock.Mock(dry_run=True, diff=False, stdin_filename=None)
+        files = ["third_party/foo/crowbar.txtpb"]
+
+        mock_call.return_value = 0
+        self.assertEqual(
+            cl_format._RunCrowbarFormat(opts, files, self.test_dir, None), 0
+        )
+        mock_call.assert_called_with(
+            [mock.ANY, "fmt", "third_party/foo/crowbar.txtpb"],
+            cwd=self.test_dir,
+        )
+
+        mock_call.return_value = 1
+        self.assertEqual(
+            cl_format._RunCrowbarFormat(opts, files, self.test_dir, None), 2
+        )
+
+    @mock.patch("subprocess2.call")
+    def testRunCrowbarFormatSkipsUnsupportedModesAndNonCrowbarDirs(
+        self, mock_call
+    ):
+        crowbar_file = ["third_party/foo/crowbar.txtpb"]
+        opts_diff = mock.Mock(dry_run=False, diff=True, stdin_filename=None)
+        self.assertEqual(
+            cl_format._RunCrowbarFormat(
+                opts_diff, crowbar_file, self.test_dir, None
+            ),
+            0,
+        )
+        opts_stdin = mock.Mock(
+            dry_run=False, diff=False, stdin_filename=crowbar_file[0]
+        )
+        self.assertEqual(
+            cl_format._RunCrowbarFormat(
+                opts_stdin, crowbar_file, self.test_dir, None
+            ),
+            0,
+        )
+        opts_normal = mock.Mock(dry_run=False, diff=False, stdin_filename=None)
+        self.assertEqual(
+            cl_format._RunCrowbarFormat(
+                opts_normal,
+                ["components/bar/copy.bara.sky", "components/bar/other.txtpb"],
+                self.test_dir,
+                None,
+            ),
+            0,
+        )
+        mock_call.assert_not_called()
+
+
 if __name__ == "__main__":
     logging.basicConfig(
         level=logging.DEBUG if "-v" in sys.argv else logging.ERROR

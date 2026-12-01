@@ -1030,6 +1030,41 @@ def _RunLUCICfgFormat(opts, paths, top_dir, diffs):
     return ret
 
 
+def _RunCrowbarFormat(opts, paths, top_dir, diffs):
+    # crowbar fmt does not support --diff or --stdin-filename (needs real repo
+    # paths with a sibling crowbar.txtpb).
+    if opts.diff or opts.stdin_filename:
+        return 0
+
+    # Only run on directories opted in with a crowbar.txtpb marker file.
+    # Also guarantees we never invoke `crowbar fmt` with empty args (which
+    # walks the full repo).
+    paths = [
+        p
+        for p in paths
+        if os.path.exists(
+            os.path.join(top_dir or "", os.path.dirname(p), "crowbar.txtpb")
+        )
+    ]
+    if not paths:
+        return 0
+
+    crowbar = os.path.join(DEPOT_TOOLS, "crowbar")
+    if sys.platform == "win32":
+        crowbar += ".bat"
+
+    cmd = [crowbar, "fmt"]
+    if not opts.dry_run:
+        cmd.append("--no-dry-run")
+    cmd.extend(paths)
+
+    ret = subprocess2.call(cmd, cwd=top_dir)
+    if opts.dry_run and ret != 0:
+        return 2
+
+    return ret
+
+
 FormatterFunction = Callable[
     [optparse.Values, list[str], str, Optional[Mapping[str, str]]], int
 ]
@@ -1230,6 +1265,7 @@ def CMDformat(parser: optparse.OptionParser, args: list[str]):
       - Python: .style.yapf
       - Markdown: .style.mdformat
       - Lit HTML templates (.html.ts): .style.lit_template_formatter
+      - Crowbar (.txtpb, .bara.sky): crowbar.txtpb
     """
     import rustfmt
     import swift_format
@@ -1478,6 +1514,7 @@ def CMDformat(parser: optparse.OptionParser, args: list[str]):
         (GN_EXTS, _RunGnFormat, []),
         ([".xml"], _RunMetricsXMLFormat, []),
         ([".md"], _RunMarkdownFormat, []),
+        ([".txtpb", ".bara.sky"], _RunCrowbarFormat, []),
     ]
     if opts.lit_template_formatter:
         formatters.append(([".html.ts"], _RunLitTemplateFormatter, []))
