@@ -284,7 +284,7 @@ class CMDFormatTestCase(unittest.TestCase):
     def testLitTemplateFormatter(self, mock_call, mock_solution_path):
         """Note: This test does not run the real formatter. It validates that
         the correct arguments are passed to it and that it is invoked for
-        .html.ts files when the style file is found.
+        .html.ts files by default, even without a config file.
         """
         mock_solution_path.return_value = self._top_dir
         self._make_temp_file(
@@ -320,7 +320,8 @@ class CMDFormatTestCase(unittest.TestCase):
             self._top_dir, "third_party", "node", "node.py"
         )
 
-        # 1. Normal format: only foo_html_ts should be formatted (bar_html_ts skipped).
+        # 1. Normal format: both foo_html_ts and bar_html_ts should be
+        # formatted.
         mock_call.return_value = 0
         mock_opts = mock.Mock(dry_run=False, diff=False, stdin_filename=None)
         self.assertEqual(
@@ -330,7 +331,13 @@ class CMDFormatTestCase(unittest.TestCase):
             ),
         )
         mock_call.assert_called_once_with(
-            ["vpython3", expected_node, expected_formatter, foo_html_ts],
+            [
+                "vpython3",
+                expected_node,
+                expected_formatter,
+                foo_html_ts,
+                bar_html_ts,
+            ],
             cwd=self._top_dir,
         )
 
@@ -461,6 +468,7 @@ class CMDFormatTestCase(unittest.TestCase):
                 expected_formatter,
                 enabled_file,
                 re_enabled_file,
+                unconfigured_file,
             ],
             cwd=self._top_dir,
         )
@@ -492,6 +500,29 @@ class CMDFormatTestCase(unittest.TestCase):
             ["vpython3", expected_node, expected_formatter, typo_a, typo_b],
             cwd=self._top_dir,
         )
+
+        # Missing Chromium checkout writes warning to stderr, never stdout
+        # (so --stdin-filename callers keep uncorrupted stdout).
+        mock_call.reset_mock()
+        mock_solution_path.return_value = None
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        stdin_opts = mock.Mock(
+            dry_run=False, diff=False, stdin_filename=unconfigured_file
+        )
+        with (
+            mock.patch("sys.stdout", stdout),
+            mock.patch("sys.stderr", stderr),
+        ):
+            self.assertEqual(
+                0,
+                cl_format._RunLitTemplateFormatter(
+                    stdin_opts, [unconfigured_file], self._top_dir, None
+                ),
+            )
+        self.assertEqual("", stdout.getvalue())
+        self.assertIn("skipping Lit template formatting", stderr.getvalue())
+        mock_call.assert_not_called()
 
     def _run_command_mock(self, return_value):
         def f(*args, **kwargs):

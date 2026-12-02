@@ -811,7 +811,7 @@ def _RunLitTemplateFormatter(
             target_path or fpath, config_cache, top_dir
         )
         if config_path is None:
-            return False
+            return True
         if config_path not in disabled_cache:
             disabled_cache[config_path] = _IsLitTemplateFormatterDisabled(
                 config_path
@@ -826,7 +826,8 @@ def _RunLitTemplateFormatter(
     if not primary_solution_path:
         print(
             "Could not find the primary solution path, skipping Lit "
-            "template formatting."
+            "template formatting.",
+            file=sys.stderr,
         )
         return 0
 
@@ -842,7 +843,8 @@ def _RunLitTemplateFormatter(
     if not os.path.exists(formatter_path):
         print(
             f'lit_template_formatter not found at "{formatter_path}", '
-            "skipping Lit template formatting."
+            "skipping Lit template formatting.",
+            file=sys.stderr,
         )
         return 0
 
@@ -852,7 +854,8 @@ def _RunLitTemplateFormatter(
     if not os.path.exists(node_py_path):
         print(
             f'node.py not found at "{node_py_path}", skipping Lit template '
-            "formatting."
+            "formatting.",
+            file=sys.stderr,
         )
         return 0
 
@@ -1264,7 +1267,6 @@ def CMDformat(parser: optparse.OptionParser, args: list[str]):
     marker files in the directory hierarchy:
       - Python: .style.yapf
       - Markdown: .style.mdformat
-      - Lit HTML templates (.html.ts): .style.lit_template_formatter
       - Crowbar (.txtpb, .bara.sky): crowbar.txtpb
     """
     import rustfmt
