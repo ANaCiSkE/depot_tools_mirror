@@ -81,10 +81,12 @@
 
 __version__ = "0.7"
 
+import contextlib
 import copy
 import functools
 import json
 import logging
+import lzma
 import optparse
 import ntpath
 import os
@@ -4149,11 +4151,28 @@ class GcsDependency(Dependency):
         self.WriteToFile(calculated_sha256sum, self.hash_file)
         self.WriteToFile(str(1), self.migration_toggle_file)
 
+    @contextlib.contextmanager
+    def _OpenTarFile(self):
+        """Opens artifact_output_file, avoiding double .xz decompression."""
+        with tarfile.open(self.artifact_output_file, "r:*") as tar:
+            if not isinstance(tar.fileobj, lzma.LZMAFile):
+                yield tar
+                return
+        # Decompress .xz once into a temporary uncompressed tar file so that
+        # tar.getnames() and tar.extractall() do not decompress the stream
+        # twice.
+        with tempfile.TemporaryFile(dir=self.output_dir) as tmp_tar:
+            with lzma.open(self.artifact_output_file, "rb") as xz_file:
+                shutil.copyfileobj(xz_file, tmp_tar, 1024 * 1024)
+            tmp_tar.seek(0)
+            with tarfile.open(fileobj=tmp_tar, mode="r:") as tar:
+                yield tar
+
     def _MaybeExtractArtifact(self):
         """Extracts the artifact. Only tar and zip files supported atm."""
         self._ValidateOutputDir()
         if tarfile.is_tarfile(self.artifact_output_file):
-            with tarfile.open(self.artifact_output_file, "r:*") as tar:
+            with self._OpenTarFile() as tar:
                 formatted_names = []
                 for name in tar.getnames():
                     clean_name = name.replace("\\", "/")
