@@ -558,68 +558,68 @@ infra/tools/luci/luci/mac-arm64
 	lBrRmb0oRIyCIVJOn6aQ9-mngQgNBMfRj1vFrJCgkSYC
 
 infra/tools/luci/lucicfg/linux-386
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	jOHfJNH3Iibysu1OS1LoWKF51vARyianGddHsRhsHxsC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	o3rw84rUS6il4Ew4mt9EU7u9HIKUf5US4bVUdnFXxOsC
 
 infra/tools/luci/lucicfg/linux-amd64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	W6_F_M-54_MUZCRUu7NFTBG9AVZJHNFQzMp18B8sx5AC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	W4jVZ3gtFvTPQfEd02c8KyTfqhrCgnrZ3X5SWMMEXxMC
 
 infra/tools/luci/lucicfg/linux-arm64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	VzXZ3fLQjk_goN0TxCAc2WfikqmnHpTMN6rzlJgnWLwC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	6wicwu4uLKrubxEIkssWWIAZN2f_9NOEfnTdDvqlH2oC
 
 infra/tools/luci/lucicfg/linux-armv6l
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	k3Va0W_E5r4JmJUFl2QjH4neO2GZfXXjMeXfjn-LTXcC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	5-VQ4CYDbuli9am_RDRHdGWtYmNiA1Feh9cp9ay8vVUC
 
 infra/tools/luci/lucicfg/linux-loong64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	u1Ydx90O3bFiEyMQ3WTwp4o0Gl_ne4RW_8an2XHlL8YC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	bVjeYnfPehGDRy9_V6wWSpbSvvi4QB18dbm5F-ZMEGoC
 
 infra/tools/luci/lucicfg/linux-mips64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	ZhGT423GpDm43gv6wohos0CoUXct_n7GKMcKx9QpUZUC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	iexCFp5S5G87ub0bdFc7Urr65K6Tn-fYo0Xy7uPsKhQC
 
 infra/tools/luci/lucicfg/linux-mips64le
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	rVcaLLrprAk8EI2xIlRJlKlcYLaPqGFeGg1F3cALi-MC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	rlm71ptbZKOfzFZ0ylpogGen7-yNSj5X0vAKxI0w9IcC
 
 infra/tools/luci/lucicfg/linux-mipsle
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	VoqnS9ljHJ9D3dy5As8ZDRUVSOvpR8GaGN2vJAUxiUkC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	mkt0PaCHpEc9HscJy9n9H4gwMIfv0_Mc3ZjXcZ-ISeYC
 
 infra/tools/luci/lucicfg/linux-ppc64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	7_JP6LrTbK4P9JC5t8P9CNUitjr2obV5LfnXVq5ApjcC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	gOepDIy4qsRCIghbgyM10DrFwRrp_qTuQgnlzk2lk6MC
 
 infra/tools/luci/lucicfg/linux-ppc64le
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	qLK2stwybKglSQ4nqJ56XN4nZRtZdHaF7QY04Ex78B8C
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	r0pGQNxYJogKIVIAN0Ty5cphKMLtKga9c57osgsx5NYC
 
 infra/tools/luci/lucicfg/linux-riscv64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	vmANyNtJI3GG5_qddCr7Cnjwyz7cOt8UJFjoIS358boC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	lcVTEXQ_ZbZVZPlWwf5HgPwRqw4MlPECn0s6ONCemFMC
 
 infra/tools/luci/lucicfg/linux-s390x
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	lOgDkdVKqxNN4XpBPbQHqJXj9xIApwuGegMbqGlf1X0C
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	k9r8oYYKdp2MVdnRsQN10IaQu7f7VriIpKLeVwXmvLcC
 
 infra/tools/luci/lucicfg/mac-amd64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	vs5V7vPJmXknibjyaeCJDxcXSSlcxRBQ2LCEZ7msLuIC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	LEmenX0rvYGqeDmSGay2ZblG-RqbhdVCsonK_LKmsiAC
 
 infra/tools/luci/lucicfg/mac-arm64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	yNlKzszFLrLmPNgdr-NR9JqiLyqabZCzT1hQpojVWuwC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	26Oja4IOS6filx7QO1K1KO5TqnhSNIsmjHqi3__8n0gC
 
 infra/tools/luci/lucicfg/windows-amd64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	TlX3EVPBXV2NuNeuBQBa8LNCKw537_rtHalJc726LKQC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	89c_IFOAvLNYXH-YoHNC4ZMOBb6YwTHuXl6I1Dq1Lh4C
 
 infra/tools/luci/lucicfg/windows-arm64
-	git_revision:7295014ab5574b6cbdbe9c50eb7d9367f1ffd065
-	SJHWrCuQUNWGPBQcbTBqhd5N3UYaqjrf2aeNPODLm5gC
+	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483
+	impicEsE7gfg3XB_qP8bB-tJwsdIXltaDNlVeakPyYEC
 
 infra/tools/luci/vpython3/linux-386
 	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
