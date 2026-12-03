@@ -3835,9 +3835,12 @@ class Changelist(object):
             has_error = False
         except subprocess2.CalledProcessError as e:
             push_returncode = e.returncode
-            if "blocked keyword" in str(e.stdout) or "banned word" in str(
-                e.stdout
-            ):
+            # CheckCallAndFilter merges git's stderr into e.stdout as bytes.
+            if isinstance(e.stdout, bytes):
+                push_output = e.stdout.decode("utf-8", "replace")
+            else:
+                push_output = e.stdout or ""
+            if "blocked keyword" in push_output or "banned word" in push_output:
                 raise GitPushError(
                     "Failed to create a change, very likely due to blocked keyword. "
                     "Please examine output above for the reason of the failure.\n"
@@ -3848,7 +3851,7 @@ class Changelist(object):
                     "If git-cl is not working correctly, file a bug under the "
                     "Infra>SDK component."
                 )
-            if "git push -o nokeycheck" in str(e.stdout):
+            if "git push -o nokeycheck" in push_output:
                 raise GitPushError(
                     "Failed to create a change, very likely due to a private key being "
                     "detected. Please examine output above for the reason of the "
@@ -3860,7 +3863,10 @@ class Changelist(object):
                     "If git-cl is not working correctly, file a bug under the "
                     "Infra>SDK component."
                 )
-            if "git credential-luci reauth" in str(e.stdout):
+            if (
+                "git-credential-luci reauth" in push_output
+                or "git credential-luci reauth" in push_output
+            ):
                 raise GitPushError(
                     "Failed to upload a change: ReAuth is required.\n"
                     "\n"

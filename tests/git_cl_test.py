@@ -12294,6 +12294,68 @@ class TestRunGitPushWithTraces(unittest.TestCase):
         self.assertEqual(mock_cleanup.call_count, 1)
         self.assertEqual(mock_rmtree.call_count, 1)
 
+    @mock.patch("git_cl._prepare_superproject_push_option", return_value=None)
+    @mock.patch(
+        "git_cl.Changelist.GetRemoteUrl",
+        return_value="https://example.com/repo",
+    )
+    @mock.patch("git_cl.Changelist._WriteGitPushTraces")
+    @mock.patch("git_cl.Changelist._CleanUpOldTraces")
+    @mock.patch("git_cl.gclient_utils.rmtree")
+    def test_run_git_push_with_traces_reauth_required(
+        self,
+        mock_rmtree,
+        mock_cleanup,
+        mock_write_traces,
+        _mock_url,
+        _mock_superproject,
+    ) -> None:
+        cl = git_cl.Changelist()
+        cases = (
+            (
+                "hyphenated_helper_output",
+                (
+                    "Error: get RAPT: expired RAPT\n"
+                    "ReAuth is required\n\n"
+                    "If you are running this in a development environment, "
+                    "you can fix this by running:\n\n"
+                    "git-credential-luci reauth\n\n"
+                    "\u200b\n"
+                    "fatal: could not read Username for "
+                    "'https://chromium.googlesource.com/chromium/src.git': "
+                    "terminal prompts disabled\n"
+                ).encode("utf-8"),
+            ),
+            (
+                "space_separated_subcommand",
+                b"ReAuth is required: run git credential-luci reauth\n",
+            ),
+        )
+        for name, push_output in cases:
+            with self.subTest(name=name):
+                metadata = {}
+                with (
+                    mock.patch.dict(os.environ),
+                    mock.patch(
+                        "git_cl.gclient_utils.CheckCallAndFilter",
+                        side_effect=subprocess2.CalledProcessError(
+                            128, ["git", "push"], "repo", push_output, None
+                        ),
+                    ),
+                ):
+                    os.environ.pop("GIT_CL_TRACE", None)
+                    with self.assertRaises(git_cl.GitPushError) as ctx:
+                        cl._RunGitPushWithTraces("refspec", [], metadata)
+                self.assertIn(
+                    "Failed to upload a change: ReAuth is required.",
+                    str(ctx.exception),
+                )
+                self.assertIn("LUCI_BYPASS_REAUTH=1", str(ctx.exception))
+                self.assertNotIn("git cl creds-check", str(ctx.exception))
+        self.assertEqual(mock_write_traces.call_count, len(cases))
+        self.assertEqual(mock_cleanup.call_count, len(cases))
+        self.assertEqual(mock_rmtree.call_count, len(cases))
+
     @mock.patch(
         "git_cl._prepare_superproject_push_option",
         return_value="custom-keyed-value=rootRepo:chromium/chromium/src@d3adb33f",
