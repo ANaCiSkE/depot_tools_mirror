@@ -1494,6 +1494,50 @@ class GclientTest(trial_dir.TestCase):
         self.assertIsInstance(dep, gclient.GitDependency)
         self.assertEqual("https://example.com/bar", dep.url)
 
+    def testSubmoduleStateOnlyReadWhenNeeded(self):
+        """Reading the submodule state runs `git diff` on the whole working
+        tree. Only `update` and, on Cog, `runhooks` use it."""
+        write(
+            ".gclient",
+            "solutions = [\n"
+            '  { "name": "foo", "url": "svn://example.com/foo" },\n'
+            "]",
+        )
+        write(
+            os.path.join("foo", "DEPS"),
+            'git_dependencies = "SYNC"\ndeps = {}',
+        )
+        for command, is_cog, expect_read in (
+            (None, False, False),  # Used by e.g. `gclient verify`.
+            ("validate", False, False),
+            ("revert", False, False),
+            ("runhooks", False, False),
+            ("runhooks", True, True),
+            ("update", False, True),
+        ):
+            options, _ = gclient.OptionParser().parse_args([])
+            obj = gclient.GClient.LoadCurrentConfig(options)
+            sol = obj.dependencies[0]
+            fake_scm = mock.MagicMock()
+            fake_scm.RunCommand.return_value = "aaaa"
+            fake_scm.GetSubmoduleDiff.return_value = {}
+            fake_scm.GetSubmoduleStateFromIndex.return_value = {}
+            work_queue = mock.MagicMock()
+            work_queue.out_cb = None
+            # Dependency.run() records synced commits in os.environ.
+            with (
+                mock.patch.object(sol, "CreateSCM", return_value=fake_scm),
+                mock.patch.object(gclient.GitDependency, "_is_env_cog", is_cog),
+                mock.patch.dict(os.environ),
+            ):
+                sol.run({}, command, [], work_queue, options, {}, {}, {})
+            msg = f"command={command} is_cog={is_cog}"
+            self.assertTrue(sol.deps_parsed, msg)
+            self.assertEqual(fake_scm.GetSubmoduleDiff.called, expect_read, msg)
+            self.assertEqual(
+                fake_scm.GetSubmoduleStateFromIndex.called, expect_read, msg
+            )
+
     def testParseDepsFile_FalseShouldSync_WithCustoms(self):
         """Only process custom_deps/hooks when should_sync is False."""
         solutions = [

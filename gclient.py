@@ -1165,9 +1165,24 @@ class Dependency(gclient_utils.WorkItem, DependencySettings):
             )
             gclient_utils.rmtree(output_dir)
 
-    def ParseDepsFile(self):
-        # type: () -> None
-        """Parses the DEPS file for this dependency."""
+    @staticmethod
+    def _IsSyncCommand(command: Optional[str]) -> bool:
+        """Returns whether `command` is the one `gclient sync` runs.
+
+        That is `update`, except on Cog, where it is `runhooks`.
+        """
+        return command == "update" or (
+            command == "runhooks" and GitDependency._IsCog()
+        )
+
+    def ParseDepsFile(self, read_submodule_state: bool = True) -> None:
+        """Parses the DEPS file for this dependency.
+
+        Args:
+            read_submodule_state: Whether to also read the state of the git
+                submodules of this dependency. That runs `git diff` on the
+                whole working tree, which is slow in large checkouts.
+        """
         assert not self.deps_parsed
         assert not self.dependencies
 
@@ -1332,7 +1347,10 @@ class Dependency(gclient_utils.WorkItem, DependencySettings):
         if self.git_dependencies_state == gclient_eval.SUBMODULES:
             deps.update(self.ParseGitSubmodules())
 
-        if self.git_dependencies_state != gclient_eval.DEPS:
+        if (
+            read_submodule_state
+            and self.git_dependencies_state != gclient_eval.DEPS
+        ):
             # Git submodules are used - get their state.
             self._known_dependency_diff = self.CreateSCM().GetSubmoduleDiff()
             self._dependency_index_state = (
@@ -1698,7 +1716,11 @@ class Dependency(gclient_utils.WorkItem, DependencySettings):
                 )
 
         if self.should_recurse:
-            self.ParseDepsFile()
+            # Only the commands that sync the checkout use the submodule
+            # state (above, and in _RemoveUnversionedGitDirs()).
+            self.ParseDepsFile(
+                read_submodule_state=self._IsSyncCommand(command)
+            )
             gcs_root = self.GetGcsRoot()
             if gcs_root:
                 if command == "revert":
@@ -3525,7 +3547,7 @@ it or fix the checkout.
         # Once all the dependencies have been processed, it's now safe to write
         # out the gn_args_file and run the hooks.
         removed_cipd_entries = []
-        if command == "update" or (command == "runhooks" and self._IsCog()):
+        if self._IsSyncCommand(command):
             for dependency in self.dependencies:
                 gn_args_dep = dependency
                 if gn_args_dep._gn_args_from:
@@ -3658,7 +3680,7 @@ it or fix the checkout.
                     print("%s: %s" % (x, entries[x]))
         logging.info(str(self))
 
-    def ParseDepsFile(self):
+    def ParseDepsFile(self, read_submodule_state: bool = True) -> None:
         """No DEPS to parse for a .gclient file."""
         raise gclient_utils.Error("Internal error")
 
@@ -4376,7 +4398,7 @@ class CipdDependency(Dependency):
                 self._cipd_subdir, self._package_name, self._package_version
             )
 
-    def ParseDepsFile(self):
+    def ParseDepsFile(self, read_submodule_state: bool = True) -> None:
         """CIPD dependencies are not currently allowed to have nested deps."""
         self.add_dependencies_and_close([], [])
 
