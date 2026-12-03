@@ -33,6 +33,7 @@ import metrics_utils
 # We have to disable monitoring before importing gclient.
 metrics_utils.COLLECT_METRICS = False
 
+import abfs_scm  # noqa: E402
 import gclient  # noqa: E402
 import gclient_eval  # noqa: E402
 import gclient_scm  # noqa: E402
@@ -6191,6 +6192,53 @@ class UpdateProtocolTest(trial_dir.TestCase):
         options, _ = gclient.OptionParser().parse_args([])
         with self.assertRaises(gclient_utils.Error):
             gclient.GClient.LoadCurrentConfig(options)
+
+
+class GclientAbfsTest(trial_dir.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.previous_dir = os.getcwd()
+        os.chdir(self.root_dir)
+        self._old_scm = gclient.GitDependency._scm
+        gclient.GitDependency._scm = None
+
+    def tearDown(self) -> None:
+        os.chdir(self.previous_dir)
+        gclient.GitDependency._scm = self._old_scm
+        super().tearDown()
+
+    def _make_git_dep(
+        self, client: gclient.GClient, name: str = "src"
+    ) -> gclient.GitDependency:
+        return gclient.GitDependency(
+            parent=client,
+            name=name,
+            url="https://chromium.googlesource.com/chromium/src.git",
+            managed=False,
+            custom_deps=None,
+            custom_vars=None,
+            custom_hooks=None,
+            deps_file="DEPS",
+            should_process=True,
+            should_recurse=True,
+            relative=None,
+            condition=None,
+        )
+
+    def testCreateScmSelectsAbfsWrapperWhenInAbfsMount(self) -> None:
+        options, _ = gclient.OptionParser().parse_args([])
+        client = gclient.GClient(self.root_dir, options)
+
+        with (
+            mock.patch("gclient_utils.HasABFS", return_value=True),
+            mock.patch("gclient_utils.IsEnvCasfs", return_value=True),
+        ):
+            dep = self._make_git_dep(client)
+            self.assertIsInstance(dep.CreateSCM(), abfs_scm.AbfsWrapper)
+
+            gclient.GitDependency._scm = None
+            os.makedirs(os.path.join(self.root_dir, "src", ".jj"))
+            self.assertIsInstance(dep.CreateSCM(), abfs_scm.AbfsWrapper)
 
 
 if __name__ == "__main__":

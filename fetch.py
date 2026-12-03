@@ -136,6 +136,16 @@ class GclientGitCheckout(GclientCheckout, GitCheckout):
         )
         return gclient_spec
 
+    def _configure_tags(self, wd):
+        if not self.options.nohistory:
+            self.run_git(
+                "config",
+                "--add",
+                "remote.origin.fetch",
+                "+refs/tags/*:refs/tags/*",
+                cwd=wd,
+            )
+
     def init(self):
         # Configure and do the gclient checkout.
         self.run_gclient("config", "--spec", self._format_spec())
@@ -152,20 +162,21 @@ class GclientGitCheckout(GclientCheckout, GitCheckout):
         wd = os.path.join(self.base, self.root)
         if self.options.dry_run:
             print("cd %s" % wd)
-        if not self.options.nohistory:
-            self.run_git(
-                "config",
-                "--add",
-                "remote.origin.fetch",
-                "+refs/tags/*:refs/tags/*",
-                cwd=wd,
-            )
+        self._configure_tags(wd)
         self.run_git("config", "diff.ignoreSubmodules", "dirty", cwd=wd)
+
+
+class GclientAbfsCheckout(GclientGitCheckout):
+    def _configure_tags(self, wd):
+        # Chrome ABFS mirrors branches only; adding a tag refspec makes every
+        # subsequent git fetch pull all upstream tags from GoB.
+        pass
 
 
 CHECKOUT_TYPE_MAP = {
     "gclient": GclientCheckout,
     "gclient_git": GclientGitCheckout,
+    "gclient_abfs": GclientAbfsCheckout,
     "git": GitCheckout,
 }
 
@@ -316,17 +327,27 @@ def run(options, spec, root):
     assert "type" in spec
     checkout_type = spec["type"]
     checkout_spec = spec["%s_spec" % checkout_type]
+    is_abfs = gclient_utils.HasABFS() and gclient_utils.IsEnvCasfs(os.getcwd())
+    if is_abfs and checkout_type == "gclient_git":
+        checkout_type = "gclient_abfs"
 
     if options.git_cache:
-        checkout_spec.setdefault(
-            "cache_dir",
-            os.environ.get("GIT_CACHE_PATH")
-            or os.path.join(utils.depot_tools_cache_dir(), "git_cache"),
-        )
-        # Detach dev checkouts from the cache (see GitWrapper.cache_mode). Set
-        # unconditionally so a config-provided cache_dir still gets bootstrap
-        # mode, unless the config picked a mode itself.
-        checkout_spec.setdefault("cache_mode", "bootstrap")
+        if is_abfs:
+            print(
+                "WARNING: --git-cache is incompatible with ABFS; ignoring "
+                "--git-cache.",
+                file=sys.stderr,
+            )
+        else:
+            checkout_spec.setdefault(
+                "cache_dir",
+                os.environ.get("GIT_CACHE_PATH")
+                or os.path.join(utils.depot_tools_cache_dir(), "git_cache"),
+            )
+            # Detach dev checkouts from the cache (see GitWrapper.cache_mode). Set
+            # unconditionally so a config-provided cache_dir still gets bootstrap
+            # mode, unless the config picked a mode itself.
+            checkout_spec.setdefault("cache_mode", "bootstrap")
 
     # Update solutions with protocol_override field
     if options.protocol_override is not None:

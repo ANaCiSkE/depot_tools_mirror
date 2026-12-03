@@ -943,6 +943,64 @@ class FindExecutableInAbsolutePathTest(unittest.TestCase):
                     self.assertEqual(self._find("tool"), expected[platform])
 
 
+class AbfsDetectionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+
+    def testHasAbfsChecksPathLookup(self) -> None:
+        with mock.patch("shutil.which", return_value="/usr/bin/abfs"):
+            self.assertTrue(gclient_utils.HasABFS())
+        with mock.patch("shutil.which", return_value=None):
+            self.assertFalse(gclient_utils.HasABFS())
+
+    @unittest.skipUnless(
+        sys.platform.startswith("linux"), "mountinfo check is Linux-only"
+    )
+    def testIsEnvCasfsOnLinuxNonCasfsPath(self) -> None:
+        self.assertFalse(gclient_utils.IsEnvCasfs(self.root))
+        self.assertFalse(
+            gclient_utils.IsEnvCasfs(os.path.join(self.root, "missing"))
+        )
+
+    def testIsEnvCasfsReturnsFalseOnNonLinux(self) -> None:
+        with mock.patch.object(sys, "platform", "darwin"):
+            self.assertFalse(gclient_utils.IsEnvCasfs(self.root))
+
+    @unittest.skipUnless(
+        sys.platform.startswith("linux"), "mountinfo check is Linux-only"
+    )
+    def testIsEnvCasfsParsesMountinfoLongestAndEscapedMounts(self) -> None:
+        casfs_dir = os.path.join(self.root, "mnt", "src")
+        nested_ext4 = os.path.join(self.root, "mnt", "local", "dir")
+        fuse_space = os.path.join(self.root, "my space", "mnt", "src")
+        sibling_dir = os.path.join(self.root, "mnt_other")
+        for d in (casfs_dir, nested_ext4, fuse_space, sibling_dir):
+            os.makedirs(d)
+
+        real_root = os.path.realpath(self.root)
+        real_mnt = os.path.join(real_root, "mnt")
+        real_local = os.path.join(real_mnt, "local")
+        real_space_escaped = os.path.join(real_root, "my\\040space", "mnt")
+        mountinfo = "\n".join([
+            "33 2 253:1 / / rw,relatime shared:1 - ext4 /dev/root rw",
+            f"100 33 0:50 / {real_mnt} rw - casfs none rw",
+            f"101 100 253:2 / {real_local} rw - ext4 /dev/sda1 rw",
+            f"102 33 0:51 / {real_space_escaped} rw - fuse.abfs abfs rw",
+        ])
+
+        with mock.patch(
+            "builtins.open", mock.mock_open(read_data=mountinfo)
+        ):
+            self.assertTrue(gclient_utils.IsEnvCasfs(real_mnt))
+            self.assertTrue(gclient_utils.IsEnvCasfs(casfs_dir))
+            self.assertTrue(gclient_utils.IsEnvCasfs(fuse_space))
+            self.assertFalse(gclient_utils.IsEnvCasfs(nested_ext4))
+            self.assertFalse(gclient_utils.IsEnvCasfs(sibling_dir))
+
+
 if __name__ == "__main__":
     unittest.main()
 

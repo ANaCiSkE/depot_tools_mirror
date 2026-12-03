@@ -105,6 +105,7 @@ import zipfile
 from collections.abc import Iterable
 from typing import Optional
 
+import abfs_scm
 import detect_host_arch
 import download_from_google_storage
 import git_common
@@ -2514,7 +2515,11 @@ class GitDependency(Dependency):
         # * JjWrapper falls back to GitWrapper since it extends GitWrapper
         # * JjWrapper can convert submodules to colocated jj/git repos as well.
         if GitDependency._scm is None:
-            if os.path.exists(
+            if gclient_utils.HasABFS() and gclient_utils.IsEnvCasfs(
+                self.root.root_dir
+            ):
+                GitDependency._scm = abfs_scm.AbfsWrapper
+            elif os.path.exists(
                 os.path.join(self.root.root_dir, self.name, ".jj")
             ):
                 GitDependency._scm = jj.scm.JjWrapper

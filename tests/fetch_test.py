@@ -305,6 +305,7 @@ class TestGclientGitCheckout(unittest.TestCase):
             "with_branch_heads": True,
         }
 
+        self.specs = specs
         self.checkout = fetch.GclientGitCheckout(self.opts, specs, "/root")
 
         self.addCleanup(mock.patch.stopall)
@@ -329,6 +330,18 @@ class TestGclientGitCheckout(unittest.TestCase):
         args = self.run_gclient.call_args_list[0][0]
         self.assertEqual("config", args[0])
         self.assertIn("foo", args[2])
+
+    def test_init_on_abfs_skips_tag_fetch_config(self):
+        checkout = fetch.GclientAbfsCheckout(self.opts, self.specs, "/root")
+        checkout.init()
+        self.assertEqual(2, self.run_gclient.call_count)
+        self.assertEqual(1, self.run_git.call_count)
+        self.run_git.assert_called_once_with(
+            "config",
+            "diff.ignoreSubmodules",
+            "dirty",
+            cwd=os.path.join(checkout.base, checkout.root),
+        )
 
     def test_format_spec_escapes_strings(self):
         # .gclient is evaluated as Python; backslashes (e.g. Windows paths)
@@ -360,6 +373,8 @@ class TestRunGitCache(unittest.TestCase):
     def setUp(self):
         mock.patch("sys.stdout", StringIO()).start()
         mock.patch("gclient_utils.IsEnvCog", return_value=False).start()
+        mock.patch("gclient_utils.HasABFS", return_value=False).start()
+        mock.patch("gclient_utils.IsEnvCasfs", return_value=False).start()
         mock.patch(
             "utils.depot_tools_cache_dir",
             return_value="/cache_root/depot_tools",
@@ -419,6 +434,19 @@ class TestRunGitCache(unittest.TestCase):
             git_cache=True, cache_dir="/config/cache", cache_mode="shared"
         )
         self.assertEqual("shared", spec["cache_mode"])
+
+    def test_git_cache_ignored_on_abfs(self):
+        stderr = StringIO()
+        with (
+            mock.patch("gclient_utils.HasABFS", return_value=True),
+            mock.patch("gclient_utils.IsEnvCasfs", return_value=True),
+            mock.patch("sys.stderr", stderr),
+        ):
+            spec = self._run(git_cache=True)
+        self.assertNotIn("cache_dir", spec)
+        self.assertNotIn("cache_mode", spec)
+        self.assertIn("incompatible with ABFS", stderr.getvalue())
+        self.assertEqual("gclient_abfs", self.factory.call_args[0][0])
 
 
 if __name__ == "__main__":

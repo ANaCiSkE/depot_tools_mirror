@@ -1431,6 +1431,48 @@ def IsEnvCog():
     return os.getcwd().startswith("/google/cog/cloud")
 
 
+_CASFS_FS_TYPES = ["casfs", "fuse.abfs"]
+
+
+def HasABFS() -> bool:
+    """Returns whether the `abfs` binary is available on PATH."""
+    return shutil.which("abfs") is not None
+
+
+def IsEnvCasfs(path: str) -> bool:
+    """Returns whether `path` resides on a Linux CASFS filesystem."""
+    if not sys.platform.startswith("linux") or not os.path.exists(path):
+        return False
+    target = os.path.realpath(path)
+    escape_re = re.compile(r"\\([0-7]{3})")
+    best_len = -1
+    best_fstype = None
+    try:
+        with open("/proc/self/mountinfo", encoding="utf-8") as f:
+            for line in f:
+                left, sep, right = line.partition(" - ")
+                if not sep:
+                    continue
+                left_fields = left.split(" ")
+                right_fields = right.split()
+                if len(left_fields) < 5 or not right_fields:
+                    continue
+                mnt_point = escape_re.sub(
+                    lambda m: chr(int(m.group(1), 8)), left_fields[4]
+                )
+                if mnt_point != "/" and (
+                    target != mnt_point
+                    and not target.startswith(mnt_point + "/")
+                ):
+                    continue
+                if len(mnt_point) >= best_len:
+                    best_len = len(mnt_point)
+                    best_fstype = right_fields[0]
+    except OSError:
+        return False
+    return best_fstype in _CASFS_FS_TYPES
+
+
 AI_AGENT_ENV_VARS = (
     "GEMINI_CLI",
     "CLAUDECODE",
