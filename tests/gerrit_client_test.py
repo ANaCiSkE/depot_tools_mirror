@@ -318,6 +318,47 @@ class TestGerritClient(unittest.TestCase):
         self.assertIs(comments, result)
         self.assertEqual("comments.json", opt.json_file)
 
+    @mock.patch("gerrit_client.write_result")
+    @mock.patch("gerrit_util.GetChangeDrafts")
+    def test_drafts(self, util_mock, write_result_mock):
+        drafts = {"file.py": [{"patch_set": 1}, {"patch_set": 2}]}
+        util_mock.return_value = drafts
+
+        with self.assertNoLogs(level=logging.INFO):
+            gerrit_client.main(
+                [
+                    "drafts",
+                    "--host",
+                    "https://example.org/foo",
+                    "--change",
+                    "project~branch~Ichange",
+                    "--json_file",
+                    "drafts.json",
+                    "--verbose",
+                ]
+            )
+
+        util_mock.assert_called_once_with(
+            "example.org", "project~branch~Ichange"
+        )
+        write_result_mock.assert_called_once()
+        result, opt = write_result_mock.call_args.args
+        self.assertIs(drafts, result)
+        self.assertEqual("drafts.json", opt.json_file)
+
+    @mock.patch("gerrit_util.GetChangeDrafts")
+    def test_drafts_requires_change(self, util_mock):
+        stderr = io.StringIO()
+        with (
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as error,
+        ):
+            gerrit_client.main(["drafts", "--host", "https://example.org"])
+
+        self.assertEqual(2, error.exception.code)
+        self.assertIn("--change is required", stderr.getvalue())
+        util_mock.assert_not_called()
+
     @mock.patch("gerrit_util.GetRelatedChanges", return_value="")
     def test_relatedchanges(self, util_mock):
         gerrit_client.main(

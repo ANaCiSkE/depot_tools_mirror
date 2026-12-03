@@ -339,6 +339,21 @@ def CMDcomments(parser, args):
 
 
 @subcommand.usage("[args ...]")
+def CMDdrafts(parser, args):
+    """Gets the authenticated user's draft comments across all patchsets."""
+    parser.add_option("-c", "--change", type=str, help="change id")
+
+    (opt, args) = parser.parse_args(args)
+    if not opt.change:
+        parser.error("--change is required")
+
+    result = gerrit_util.GetChangeDrafts(
+        urllib.parse.urlparse(opt.host).netloc, opt.change
+    )
+    write_result(result, opt)
+
+
+@subcommand.usage("[args ...]")
 def CMDrelatedchanges(parser, args):
     """Gets related changes for a given change and revision."""
     parser.add_option("-c", "--change", type=str, help="change id")
