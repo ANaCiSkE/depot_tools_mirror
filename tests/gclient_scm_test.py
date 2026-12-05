@@ -1176,7 +1176,7 @@ class ManagedGitWrapperTestCaseMock(unittest.TestCase):
     def testUpdateNoDotGit(self, mockRun, mockExists, mockIsdir, mockClone):
         mockIsdir.side_effect = lambda path: path == self.base_path
         mockExists.side_effect = lambda path: path == self.base_path
-        mockRun.side_effect = ["refs/remotes/origin/main", "", ""]
+        mockRun.side_effect = ["", ""]
 
         options = self.Options()
         git_wrapper = gclient_scm.GitWrapper(
@@ -1188,13 +1188,6 @@ class ManagedGitWrapperTestCaseMock(unittest.TestCase):
         self.assertEqual(
             mockRun.mock_calls,
             [
-                mock.call(
-                    "symbolic-ref",
-                    "refs/remotes/origin/HEAD",
-                    autostrip=True,
-                    cwd=self.base_path,
-                    env=env,
-                ),
                 mock.call(
                     "-c",
                     "core.quotePath=false",
@@ -1213,9 +1206,7 @@ class ManagedGitWrapperTestCaseMock(unittest.TestCase):
                 ),
             ],
         )
-        mockClone.assert_called_with(
-            "refs/remotes/origin/main", self.url, options
-        )
+        mockClone.assert_called_with(None, self.url, options)
         self.checkstdout("\n")
 
     @mock.patch("gclient_scm.GitWrapper._Clone")
@@ -1225,7 +1216,7 @@ class ManagedGitWrapperTestCaseMock(unittest.TestCase):
     def testUpdateConflict(self, mockRun, mockExists, mockIsdir, mockClone):
         mockIsdir.side_effect = lambda path: path == self.base_path
         mockExists.side_effect = lambda path: path == self.base_path
-        mockRun.side_effect = ["refs/remotes/origin/main", "", ""]
+        mockRun.side_effect = ["", ""]
         mockClone.side_effect = [
             git_common.subprocess2.CalledProcessError(
                 None, None, None, None, None
@@ -1244,13 +1235,6 @@ class ManagedGitWrapperTestCaseMock(unittest.TestCase):
             mockRun.mock_calls,
             [
                 mock.call(
-                    "symbolic-ref",
-                    "refs/remotes/origin/HEAD",
-                    autostrip=True,
-                    cwd=self.base_path,
-                    env=env,
-                ),
-                mock.call(
                     "-c",
                     "core.quotePath=false",
                     "ls-files",
@@ -1268,9 +1252,7 @@ class ManagedGitWrapperTestCaseMock(unittest.TestCase):
                 ),
             ],
         )
-        mockClone.assert_called_with(
-            "refs/remotes/origin/main", self.url, options
-        )
+        mockClone.assert_called_with(None, self.url, options)
         self.checkstdout("\n")
 
     @mock.patch("git_cache.Mirror.get_bootstrap_default_branch")
@@ -1936,6 +1918,12 @@ class GerritChangesFakeRepo(fake_repos.FakeReposBase):
         )
         self._commit_git("repo_1", {"commit 12": "touched"})
         self._create_ref("repo_1", "refs/heads/main-with-5", 12)
+        # _commit_git(..., base=...) leaves HEAD detached at the last commit;
+        # restore HEAD to main so clones resolve main as the default branch.
+        subprocess2.check_call(
+            [GIT, "symbolic-ref", "HEAD", "refs/heads/main"],
+            cwd=join(self.git_base, "repo_1"),
+        )
 
 
 class GerritChangesTest(fake_repos.FakeReposTestBase):

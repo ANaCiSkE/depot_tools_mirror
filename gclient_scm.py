@@ -1011,14 +1011,18 @@ class GitWrapper(SCMWrapper):
                 branch = mirror.get_bootstrap_default_branch()
             if branch:
                 revision = "refs/remotes/%s/%s" % (self.remote, branch)
-            else:
+            elif git_dir_exists:
+                # If we're cloning a repo for the first time, we can skip
+                # this step. Running `git ls-remote` on chromium takes over a
+                # minute, and `git clone` will automatically download the
+                # remote head ref.
                 revision = scm.GIT.GetRemoteHeadRef(
                     self.checkout_path,
                     self.url,
                     self.remote,
                     use_local=url_matches,
                 )
-        if revision.startswith("origin/"):
+        if revision and revision.startswith("origin/"):
             revision = "refs/remotes/" + revision
 
         if managed and platform.system() == "Windows":
@@ -1028,24 +1032,27 @@ class GitWrapper(SCMWrapper):
         verbose = []
         if options.verbose:
             self.Print(
-                "_____ %s at %s" % (self.relpath, revision), timestamp=False
+                "_____ %s at %s" % (self.relpath, revision or "HEAD"),
+                timestamp=False,
             )
             verbose = ["--verbose"]
             printed_path = True
 
         revision_ref = revision
-        if ":" in revision:
+        if revision and ":" in revision:
             revision_ref, _, revision = revision.partition(":")
 
-        if revision_ref.startswith("refs/branch-heads"):
+        if revision_ref and revision_ref.startswith("refs/branch-heads"):
             options.with_branch_heads = True
 
-        remote_ref = scm.GIT.RefToRemoteRef(revision, self.remote)
+        remote_ref = (
+            scm.GIT.RefToRemoteRef(revision, self.remote) if revision else None
+        )
         if remote_ref:
             # Rewrite remote refs to their local equivalents.
             revision = "".join(remote_ref)
             rev_type = "branch"
-        elif revision.startswith("refs/heads/"):
+        elif not revision or revision.startswith("refs/heads/"):
             # Local branch? We probably don't want to support, since DEPS should
             # always specify branches as they are in the upstream repo.
             rev_type = "branch"
@@ -1676,7 +1683,7 @@ class GitWrapper(SCMWrapper):
         """
         with trace_utils.trace("git._UpdateMirrorIfNotContains", cat="scm"):
             # 'hash' is overloaded and can refer to a SHA-1 hash or refs/changes/*.
-            is_sha = gclient_utils.IsFullGitSha(revision)
+            is_sha = revision and gclient_utils.IsFullGitSha(revision)
             # If git_cache has read-write lock, the lock_timeout only has to hold
             # when another process is sync()-ing. But before that, it blocks both
             # sync() and contains_revision() from other processes.
@@ -1744,7 +1751,8 @@ class GitWrapper(SCMWrapper):
             parent_dir = os.path.dirname(self.checkout_path)
             gclient_utils.safe_makedirs(parent_dir)
 
-            if hasattr(options, "no_history") and options.no_history:
+            no_history = hasattr(options, "no_history") and options.no_history
+            if no_history and revision is not None:
                 object_format = scm.GIT.GetRemoteObjectFormat(url)
                 self._Run(
                     [
@@ -1764,6 +1772,8 @@ class GitWrapper(SCMWrapper):
             else:
                 cfg = gclient_utils.DefaultIndexPackConfig(url)
                 clone_cmd = cfg + ["clone", "--no-checkout", "--progress"]
+                if no_history:
+                    clone_cmd.append("--depth=1")
                 # --shared borrows objects via alternates and breaks if the
                 # cache is deleted; bootstrap mode hardlinks/copies instead.
                 if self.cache_dir and self.cache_mode != CacheMode.BOOTSTRAP:
@@ -1811,7 +1821,15 @@ class GitWrapper(SCMWrapper):
                     gclient_utils.rmtree(tmp_dir)
 
                 self._SetFetchConfig(options)
-                self._Fetch(options, prune=options.force)
+                if not no_history:
+                    self._Fetch(options, prune=options.force)
+                if revision is None:
+                    revision = scm.GIT.GetRemoteHeadRef(
+                        self.checkout_path,
+                        self.url,
+                        self.remote,
+                        use_local=True,
+                    )
                 revision = self._AutoFetchRef(options, revision)
                 remote_ref = scm.GIT.RefToRemoteRef(revision, self.remote)
                 self._Checkout(
