@@ -542,20 +542,28 @@ infra/tools/luci/luci-auth-ssh-plugin/windows-arm64
 	dOJyXqvy1FnW2Q26Guo3sV_zakrKxJUnR_XTxWKwAPYC
 
 infra/tools/luci/luci/linux-amd64
-	git_revision:ae57ac0d5584aa9aec39847be5ef0e015389d59c
-	ezuESMKsV9igKHnXTIvd6ZRSlUwsPMhecxH5zKxQoSgC
+	git_revision:e0b1850ed0e4e930542e41c8624233bf2fd90145
+	a7gLKni7uCmXS1HIz1XuL5Q9twr6ocmvK6Z2IVwrZVEC
 
 infra/tools/luci/luci/linux-arm64
-	git_revision:ae57ac0d5584aa9aec39847be5ef0e015389d59c
-	_J715mzQUf2k-eCIGe17NjiUJU1kalnBbvJvmhCgqsoC
+	git_revision:e0b1850ed0e4e930542e41c8624233bf2fd90145
+	TzBaqBd6TaiVN2MYB1P7sYNRwIyGK8ESTSrqeDygrYYC
 
 infra/tools/luci/luci/mac-amd64
-	git_revision:ae57ac0d5584aa9aec39847be5ef0e015389d59c
-	7MM0rGFQ4d2vN4QquKa7Rckq8AC9T5X9sAmCaOc6esAC
+	git_revision:e0b1850ed0e4e930542e41c8624233bf2fd90145
+	Hyvu80lZqbc6Xnytxz35owqy7PLUsfUdROY62Gkrv-sC
 
 infra/tools/luci/luci/mac-arm64
-	git_revision:ae57ac0d5584aa9aec39847be5ef0e015389d59c
-	lBrRmb0oRIyCIVJOn6aQ9-mngQgNBMfRj1vFrJCgkSYC
+	git_revision:e0b1850ed0e4e930542e41c8624233bf2fd90145
+	fxAwMoOJTT0VNEgQ5X2V9hjfdNDCfvLOrGih5I-ncEsC
+
+infra/tools/luci/luci/windows-amd64
+	git_revision:e0b1850ed0e4e930542e41c8624233bf2fd90145
+	wRsBB0HIQksU3tvDQ5AJDHUGR1o6FH7Xfo27td6rjssC
+
+infra/tools/luci/luci/windows-arm64
+	git_revision:e0b1850ed0e4e930542e41c8624233bf2fd90145
+	JBurUYKLyAZG71DNReRttilV5b3H6zBBkVjePY31eNYC
 
 infra/tools/luci/lucicfg/linux-386
 	git_revision:1eeff6d2fffd4ed69af193d48ee762c796930483

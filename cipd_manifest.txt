@@ -63,7 +63,7 @@ infra/tools/luci/luci-auth-ssh-helper/${platform} git_revision:9fe5fef212ec9c376
 infra/tools/crowbar/${platform=linux-amd64,linux-arm64,mac-amd64,mac-arm64,windows-amd64,windows-arm64} git_revision:2f67b9eac8d736f2b60fcbad270a8d430c4e47b2
 
 # LUCI CLI
-infra/tools/luci/luci/${platform=linux-amd64,linux-arm64,mac-amd64,mac-arm64} git_revision:ae57ac0d5584aa9aec39847be5ef0e015389d59c
+infra/tools/luci/luci/${platform=linux-amd64,linux-arm64,mac-amd64,mac-arm64,windows-amd64,windows-arm64} git_revision:e0b1850ed0e4e930542e41c8624233bf2fd90145
 
 # LUCI Buildbucket CLI
 infra/tools/bb/${platform} git_revision:3148350dc86c56ab2462d33db18785a730402858
