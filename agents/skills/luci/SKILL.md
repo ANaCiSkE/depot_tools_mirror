@@ -7,9 +7,8 @@ description: >-
   Don't use for raw Swarming bot/pool queries (use swarming) or triggering tasks
   (use led).
 compatibility: >-
-  Requires depot_tools on PATH. The luci CLI is bundled for Linux and macOS
-  only (linux-amd64, linux-arm64, mac-amd64, mac-arm64); on Windows, use the
-  bb/prpc/rdb fallbacks in references/fallbacks.md.
+  Requires depot_tools on PATH (bundles the luci CLI for Linux, macOS, and
+  Windows).
 ---
 
 # LUCI & ResultDB Triage
@@ -26,8 +25,7 @@ compatibility: >-
 ## Scope & Target Formats
 
 -   **Platform support**: `infra/tools/luci/luci` is bundled in `depot_tools`
-    for Linux and macOS; on Windows (where it is not currently built or bundled
-    in `depot_tools`), use [references/fallbacks.md](references/fallbacks.md).
+    for Linux, macOS, and Windows (amd64 and arm64).
 -   **Auth errors**: Run `luci-auth info` (and `luci-auth login` if needed).
 -   **Positional targets**: All subcommands except flag-only `luci build list`
     accept Milo, Buildbucket, LUCI Analysis, LUCI Notify monitoring, or LogDog
@@ -90,7 +88,9 @@ compatibility: >-
         `9,500 B` by default (pass `-c=<BYTES>` / `-c=0` or `-o=<FILE>`).
 3.  **Inspect retries, empty-error failures & artifacts**:
     -   Always **single-quote** reconstructed ResultDB test IDs (`-testid='<TEST>'`)
-        in POSIX shells so `\:` and `!` are preserved literally.
+        in POSIX shells so `\:` and `!` are preserved literally (on Windows
+        `cmd.exe`, which treats single quotes literally, use double quotes such
+        as `-testid="<TEST>"` / `-step="<STEP>"`).
     -   Non-passing `verdict get` and `test-result get` already inline top
         failure artifacts — check them before calling `artifact list`. On legacy
         `build-<BUILD_ID>` invocations, `work-unit get` is unsupported and
@@ -108,6 +108,6 @@ compatibility: >-
     expected web-test failures, legacy `build-<ID>` invocation output & Gerrit
     `-cl` rules**:
     [references/artifacts_and_identifiers.md](references/artifacts_and_identifiers.md).
--   **Windows (`bb`/`prpc`/`rdb`/`vpython3`), `luci-auth`, raw Swarming shard
+-   **Fallbacks (`bb`/`prpc`/`rdb`/`vpython3`), `luci-auth`, raw Swarming shard
     stdout & standalone LogDog streams**:
     [references/fallbacks.md](references/fallbacks.md).

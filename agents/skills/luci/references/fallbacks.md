@@ -3,8 +3,9 @@
 Fall back to `depot_tools` (`luci-auth`, `bb`, `prpc`, `rdb`, `vpython3`) or
 the `swarming` skill when:
 
-1.  You are on **Windows**, where `infra/tools/luci/luci` is not currently
-    built or bundled in `depot_tools` (Linux and macOS only).
+1.  `luci` is unavailable or fails to execute in the local `depot_tools`
+    checkout (e.g., an older/pinned checkout with `DEPOT_TOOLS_UPDATE=0` or an
+    unsupported architecture).
 2.  `luci` returns `NotFound` (`"anonymous:anonymous" does not have permission`)
     or `PermissionDenied` — verify credentials with `luci-auth info` (and run
     `luci-auth login` if expired).
