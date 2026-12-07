@@ -1,16 +1,23 @@
 ---
 name: buildbucket
-description: >
-  A wrapper around the 'bb' (buildbucket) tool designed for low-context
-  agentic usage without overly verbose logs. Good for a high-level
-  Build-level overview of builder failures across a patchset, and for surfacing
-  non-test failures (e.g., compile and profile merge failures). For
-  detailed, complete, and actionable test failures, use the
-  'luci-test-results' skill which queries ResultDB directly for comprehensive
-  information about failures.
+description: >-
+  Build-level Buildbucket triage (CL tryjobs, latest builder runs, failed
+  steps, and compile/infra step logs). Delegates Buildbucket CLI usage to the
+  'luci' skill, and keeps bb_wrapper.py for legacy callers or environments
+  where 'luci' is unavailable.
 ---
 
 ## Overview
+
+-   **Delegate Buildbucket CLI usage to the [`luci`](../luci/SKILL.md) skill**:
+    Use the `luci` CLI bundled in `depot_tools` (Linux, macOS, and Windows) and
+    refer to `../luci/SKILL.md` (and `../luci/references/`) for CL tryjobs
+    (`luci build list -cl`), latest builder runs (`luci build list -builder`),
+    failed steps (`luci build get -failed-steps`), and step logs
+    (`luci build log tail|get`).
+-   **Bundled `bb_wrapper.py` script**: Retained below for existing callers
+    that invoke `bb_wrapper.py` directly or environments where `luci` is
+    unavailable (see also [fallbacks.md](../luci/references/fallbacks.md)).
 
 This skill provides a Python wrapper (`bb_wrapper.py`) around the `bb` CLI tool.
 It is designed to handle large outputs gracefully by parsing JSON and saving
