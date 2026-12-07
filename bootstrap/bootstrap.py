@@ -9,9 +9,12 @@ import logging
 import os
 import posixpath
 import shutil
+import stat
 import string
 import subprocess
 import sys
+import time
+from typing import List
 
 THIS_DIR = os.path.abspath(os.path.dirname(__file__))
 ROOT_DIR = os.path.abspath(os.path.join(THIS_DIR, ".."))
@@ -209,27 +212,209 @@ def _check_call(argv, stdin_input=None, **kwargs):
     return stdout, stderr
 
 
-def _safe_rmtree(path):
-    if not os.path.exists(path):
+_VPYTHON_RETIRED_ROOT_MAX_AGE_SECS = 7 * 24 * 60 * 60
+
+
+def _safe_rmtree(path: str, quiet: bool = False) -> None:
+    if not os.path.lexists(path):
         return
 
-    def _make_writable_and_remove(path):
-        st = os.stat(path)
-        new_mode = st.st_mode | 0o200
-        if st.st_mode == new_mode:
+    root_abs = os.path.abspath(path)
+    root_norm = os.path.normcase(root_abs)
+
+    def _make_writable_and_remove(function, target_path: str) -> bool:
+        if function not in (os.remove, os.unlink, os.rmdir):
+            return False
+
+        candidates = [target_path]
+        target_abs = os.path.abspath(target_path)
+        if os.path.normcase(target_abs) != root_norm:
+            parent_abs = os.path.dirname(target_abs)
+            try:
+                if (
+                    os.path.normcase(os.path.commonpath([parent_abs, root_abs]))
+                    == root_norm
+                ):
+                    candidates.append(parent_abs)
+            except ValueError:
+                pass
+
+        made_writable = False
+        for candidate in candidates:
+            try:
+                st = os.lstat(candidate)
+            except OSError:
+                continue
+            if not stat.S_ISLNK(st.st_mode) and not (st.st_mode & 0o200):
+                try:
+                    os.chmod(candidate, st.st_mode | 0o200)
+                    made_writable = True
+                except OSError:
+                    pass
+        if not made_writable:
             return False
         try:
-            os.chmod(path, new_mode)
-            os.remove(path)
+            function(target_path)
             return True
         except Exception:
             return False
 
-    def _on_error(function, path, excinfo):
-        if not _make_writable_and_remove(path):
-            logging.warning("Failed to %s: %s (%s)", function, path, excinfo)
+    def _on_exc(function, failed_path: str, exc) -> None:
+        if not _make_writable_and_remove(function, failed_path):
+            log_fn = logging.debug if quiet else logging.warning
+            log_fn("Failed to %s: %s (%s)", function, failed_path, exc)
 
-    shutil.rmtree(path, onerror=_on_error)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_on_exc)
+    else:
+        shutil.rmtree(path, onerror=_on_exc)
+
+
+def _vpython_root_candidates() -> List[str]:
+    """Returns raw platform-specific retired .vpython-root candidate paths."""
+    base_dirs = []
+    home_dir = os.path.expanduser("~")
+    has_home = bool(home_dir and home_dir != "~" and os.path.isabs(home_dir))
+    if has_home:
+        base_dirs.append(home_dir)
+
+    if sys.platform.startswith("win"):
+        env_home = os.environ.get("HOME")
+        if env_home and os.path.isabs(env_home):
+            base_dirs.append(env_home)
+        local_app_data = os.environ.get("LOCALAPPDATA") or os.environ.get(
+            "LocalAppData"
+        )
+        if local_app_data and os.path.isabs(local_app_data):
+            base_dirs.append(local_app_data)
+    elif sys.platform == "darwin":
+        if has_home:
+            base_dirs.append(os.path.join(home_dir, "Library", "Caches"))
+    else:
+        xdg_cache = os.environ.get("XDG_CACHE_HOME")
+        if xdg_cache and os.path.isabs(xdg_cache):
+            base_dirs.append(xdg_cache)
+        elif has_home:
+            base_dirs.append(os.path.join(home_dir, ".cache"))
+
+    return [os.path.join(base_dir, ".vpython-root") for base_dir in base_dirs]
+
+
+def _is_active_vpython_root(
+    candidate_abs: str,
+    candidate_real: str,
+    active_abs: str,
+    active_real: str,
+) -> bool:
+    """Returns True if candidate_abs matches or contains active_abs."""
+    if os.path.normcase(candidate_abs) == os.path.normcase(active_abs):
+        return True
+    try:
+        if os.path.normcase(
+            os.path.commonpath([candidate_real, active_real])
+        ) == os.path.normcase(candidate_real):
+            return True
+    except ValueError:
+        pass
+
+    cur = active_abs
+    while True:
+        try:
+            if os.path.samefile(candidate_abs, cur):
+                return True
+        except OSError:
+            pass
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return False
+
+
+def _retired_vpython_roots() -> List[str]:
+    """Returns deduplicated retired .vpython-root paths for this platform."""
+    active_override = os.environ.get("VPYTHON_VIRTUALENV_ROOT")
+    active_abs = os.path.abspath(active_override) if active_override else None
+    active_real = os.path.realpath(active_abs) if active_abs else None
+
+    roots = []
+    seen = set()
+    for path in _vpython_root_candidates():
+        abs_path = os.path.abspath(path)
+        if os.path.basename(abs_path) != ".vpython-root":
+            continue
+        real_path = os.path.realpath(abs_path)
+        norm_real = os.path.normcase(real_path)
+        if norm_real in seen:
+            continue
+        if active_abs is not None and active_real is not None:
+            if _is_active_vpython_root(
+                abs_path, real_path, active_abs, active_real
+            ):
+                continue
+        seen.add(norm_real)
+        roots.append(abs_path)
+    return roots
+
+
+def _is_link_or_junction(st: os.stat_result) -> bool:
+    """Returns True if st is a symlink or Windows directory junction."""
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    if sys.platform.startswith("win") and hasattr(st, "st_file_attributes"):
+        if (
+            st.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            and st.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+        ):
+            return True
+    return False
+
+
+def _is_dir_older_than(root_path: str, cutoff: float) -> bool:
+    """Returns True if root_path is a real directory with all mtimes < cutoff."""
+    try:
+        root_stat = os.lstat(root_path)
+    except OSError:
+        return False
+    if (
+        _is_link_or_junction(root_stat)
+        or not stat.S_ISDIR(root_stat.st_mode)
+        or root_stat.st_mtime >= cutoff
+    ):
+        return False
+
+    queue = collections.deque([root_path])
+    while queue:
+        current = queue.popleft()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        entry_stat = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        return False
+                    if entry_stat.st_mtime >= cutoff:
+                        return False
+                    if not _is_link_or_junction(entry_stat) and stat.S_ISDIR(
+                        entry_stat.st_mode
+                    ):
+                        queue.append(entry.path)
+        except OSError:
+            return False
+    return True
+
+
+def clean_up_old_vpython_roots() -> None:
+    """Removes retired .vpython-root cache directories unused for 7 days."""
+    try:
+        cutoff = time.time() - _VPYTHON_RETIRED_ROOT_MAX_AGE_SECS
+        for root in _retired_vpython_roots():
+            if not _is_dir_older_than(root, cutoff):
+                continue
+            logging.info("Cleaning up retired vpython root %r", root)
+            _safe_rmtree(root, quiet=True)
+    except OSError as e:
+        logging.debug("Failed to clean up retired vpython roots: %s", e)
 
 
 def clean_up_old_installations(skip_dir):
@@ -654,6 +839,8 @@ def main(argv):
         template.PYTHON3_BIN_RELDIR,
         os.path.join(ROOT_DIR, "python3_bin_reldir.txt"),
     )
+
+    clean_up_old_vpython_roots()
 
     return 0
 
