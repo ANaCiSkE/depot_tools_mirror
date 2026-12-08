@@ -3,10 +3,12 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import gzip
 import http
 import json
 import os
 import sys
+import tempfile
 import unittest
 import unittest.mock
 import urllib.error
@@ -14,6 +16,7 @@ import urllib.error
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
+import auth  # noqa: E402
 import ninjalog_uploader  # noqa: E402
 
 
@@ -384,6 +387,91 @@ class NinjalogUploaderTest(unittest.TestCase):
         self.assertEqual(
             called_kwargs["env"].get("NoDefaultCurrentDirectoryInExePath"), "1"
         )
+
+    @unittest.mock.patch("urllib.request.urlopen")
+    @unittest.mock.patch("auth.Authenticator")
+    def test_upload_ninjalog_attaches_bearer_token(
+        self, mock_authenticator, mock_urlopen
+    ):
+        mock_authenticator.return_value.get_access_token.return_value = (
+            auth.Token("test-access-token", None)
+        )
+        mock_resp = unittest.mock.MagicMock()
+        mock_resp.status = http.HTTPStatus.OK
+        mock_resp.headers = {}
+        mock_resp.read.return_value = b"OK\n"
+        mock_urlopen.return_value = mock_resp
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            log_path = os.path.join(tmpdir, ".ninja_log")
+            with open(log_path, "w") as f:
+                f.write("# ninja log v6\n100\t200\t0\tobj/a.o\tabcd\n")
+
+            exit_code = ninjalog_uploader.UploadNinjaLog(
+                "chromium-build-stats.appspot.com",
+                log_path,
+                {"user": "user@google.com"},
+            )
+
+        self.assertEqual(exit_code, 0)
+        mock_urlopen.assert_called_once()
+        req = mock_urlopen.call_args[0][0]
+        self.assertEqual(
+            req.full_url,
+            "https://chromium-build-stats.appspot.com/upload_ninja_log/",
+        )
+        self.assertEqual(req.get_header("Content-encoding"), "gzip")
+        self.assertEqual(
+            req.get_header("Authorization"), "Bearer test-access-token"
+        )
+        decompressed = gzip.decompress(req.data).decode("utf-8")
+        self.assertIn("# end of ninja log\n", decompressed)
+        self.assertIn('"user": "user@google.com"', decompressed)
+
+    @unittest.mock.patch("urllib.request.urlopen")
+    @unittest.mock.patch("auth.Authenticator")
+    def test_upload_ninjalog_login_required(
+        self, mock_authenticator, mock_urlopen
+    ):
+        mock_authenticator.return_value.get_access_token.side_effect = (
+            auth.LoginRequiredError()
+        )
+
+        exit_code = ninjalog_uploader.UploadNinjaLog(
+            "chromium-build-stats.appspot.com",
+            "unused/.ninja_log",
+            {"user": "user@google.com"},
+        )
+
+        self.assertEqual(exit_code, 1)
+        mock_urlopen.assert_not_called()
+
+    @unittest.mock.patch("urllib.request.urlopen")
+    @unittest.mock.patch("auth.Authenticator")
+    def test_upload_ninjalog_http_error(self, mock_authenticator, mock_urlopen):
+        mock_authenticator.return_value.get_access_token.return_value = (
+            auth.Token("test-access-token", None)
+        )
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            "https://chromium-build-stats.appspot.com/upload_ninja_log/",
+            http.HTTPStatus.UNAUTHORIZED,
+            "Unauthorized",
+            None,
+            None,
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            log_path = os.path.join(tmpdir, ".ninja_log")
+            with open(log_path, "w") as f:
+                f.write("# ninja log v6\n100\t200\t0\tobj/a.o\tabcd\n")
+
+            exit_code = ninjalog_uploader.UploadNinjaLog(
+                "chromium-build-stats.appspot.com",
+                log_path,
+                {"user": "user@google.com"},
+            )
+
+        self.assertEqual(exit_code, 1)
 
 
 if __name__ == "__main__":

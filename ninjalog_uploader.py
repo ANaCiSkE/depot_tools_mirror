@@ -34,6 +34,7 @@ import sys
 import urllib.error
 import urllib.request
 
+import auth
 import build_telemetry
 import gclient_utils
 import ninja
@@ -244,6 +245,12 @@ def GetNinjalog(cmdline):
 
 
 def UploadNinjaLog(server, ninjalog, metadata):
+    try:
+        token = auth.Authenticator().get_access_token().token
+    except (auth.LoginRequiredError, OSError) as e:
+        logging.warning("failed to get access token: %s", e)
+        return 1
+
     output = io.BytesIO()
 
     with open(ninjalog) as f:
@@ -260,7 +267,10 @@ def UploadNinjaLog(server, ninjalog, metadata):
             urllib.request.Request(
                 "https://" + server + "/upload_ninja_log/",
                 data=output.getvalue(),
-                headers={"Content-Encoding": "gzip"},
+                headers={
+                    "Content-Encoding": "gzip",
+                    "Authorization": "Bearer " + token,
+                },
             )
         )
         status = resp.status
