@@ -4,6 +4,9 @@
 # found in the LICENSE file.
 """Find Buildbucket builds triggered for a Gerrit CL."""
 
+# TODO(crbug.com/594483573): Deprecated in favor of the `luci` CLI bundled in
+# depot_tools; remove once remaining callers and gaps migrate.
+
 import argparse
 import json
 import os

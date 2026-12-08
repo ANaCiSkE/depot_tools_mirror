@@ -4,6 +4,9 @@
 # found in the LICENSE file.
 """Queries LUCI Analysis for test history of a specific test variant."""
 
+# TODO(crbug.com/594483573): Deprecated in favor of the `luci` CLI bundled in
+# depot_tools; remove once remaining callers and gaps migrate.
+
 import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor

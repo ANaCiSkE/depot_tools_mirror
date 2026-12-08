@@ -4,6 +4,9 @@
 # found in the LICENSE file.
 """Shared LUCI pRPC client and Buildbucket utilities."""
 
+# TODO(crbug.com/594483573): Deprecated in favor of the `luci` CLI bundled in
+# depot_tools; remove once remaining callers and gaps migrate.
+
 import argparse
 import json
 import subprocess

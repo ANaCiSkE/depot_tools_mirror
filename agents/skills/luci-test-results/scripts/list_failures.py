@@ -4,6 +4,9 @@
 # found in the LICENSE file.
 """List failing and flaky test variants for a build, grouped by Swarming task."""
 
+# TODO(crbug.com/594483573): Deprecated in favor of the `luci` CLI bundled in
+# depot_tools; remove once remaining callers and gaps migrate.
+
 import argparse
 import json
 import os

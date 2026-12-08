@@ -4,6 +4,9 @@
 # found in the LICENSE file.
 """Check if tests matching a regex ran in a specific build."""
 
+# TODO(crbug.com/594483573): Deprecated in favor of the `luci` CLI bundled in
+# depot_tools; remove once remaining callers and gaps migrate.
+
 import argparse
 import json
 import os

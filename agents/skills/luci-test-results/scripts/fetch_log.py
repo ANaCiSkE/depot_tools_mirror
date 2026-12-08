@@ -4,6 +4,9 @@
 # found in the LICENSE file.
 """Fetch and extract filtered failure logs from a ResultDB artifact."""
 
+# TODO(crbug.com/594483573): Deprecated in favor of the `luci` CLI bundled in
+# depot_tools; remove once remaining callers and gaps migrate.
+
 import argparse
 import os
 import re

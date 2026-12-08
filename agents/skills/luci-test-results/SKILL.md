@@ -1,225 +1,163 @@
 ---
 name: luci-test-results
-description: >
-  Triage and analyze LUCI build results (including tests and compile).
-  Fetches a list of test failures by querying ResultDB directly.
-  Use this for detailed information about specific test case regressions,
-  grouping failures by task, and extracting filtered log snippets.
-  For high-level builder status or compile errors, use the 'buildbucket' skill.
+description: >-
+  Triage Chrome and Chromium test failures, flakes, and test history across CI,
+  CQ, and Test Reviver. Use for specific test regressions, grouping failures by
+  Swarming task, single-build regex test checks, and cross-builder stability
+  (chromium and chrome). For builder status or compile errors, use the 'luci'
+  skill.
 ---
 
-# LUCI Triage Cheat Sheet
+# Chrome LUCI Test Triage
 
-This skill provides modular scripts for deep-diving into **Test-level**
-failures and test history across LUCI shards and tasks.
+Task-oriented workflow for triaging **test-level** failures, flakes, and test
+history in Chromium/Chrome builds.
 
-> [!TIP]
-> **CLI Help & Flags**: Run any script with `-h` or `--help` (e.g.
-> `vpython3 scripts/list_failures.py -h` or
-> `vpython3 scripts/test_history.py -h`) to view all supported arguments,
-> defaults, and flags without reading the script source files.
+- **Delegate CLI mechanics to the `luci` skill**: Use the `luci` CLI bundled in
+  `depot_tools` (Linux, macOS, and Windows) and refer to the sibling `luci`
+  skill (`../luci/SKILL.md` and `../luci/references/`) for full flags, URL
+  parsing, auth (`luci-auth info`), and ResultDB/CQ gotchas.
+- **Bundled scripts (`scripts/*.py`, relative to this skill directory)**:
+  Deprecated in favor of the `luci` CLI (TODO(crbug.com/594483573)); kept for
+  two Chromium-specific gaps (`list_failures.py` for Swarming task grouping and
+  `check_test.py` for single-build regex / class-wide / brand-new test checks)
+  and existing downstream callers. Run any script with `-h` for flags.
 
-## 1. Resolve Build ID & Inspect Builds
+## 1. Find CL Builds & Inspect Build Status
 
-Resolve a builder name + build number to a canonical `<BUILD_ID>`, or fetch
-detailed build properties:
+Find builds for a Gerrit CL (omit `/<PS>` and `-patchset` by default so
+WIP/rebased patchsets with 0 builds automatically probe up to 3 preceding
+patchsets):
 
 ```bash
-# Resolve builder + build number to Buildbucket ID:
-vpython3 scripts/luci_client.py resolve-build-id \
-  --builder "<BUILDER>" \
-  --build-number <NUMBER> \
-  [--project chromium] \
-  [--bucket ci]
-
-# Get detailed build metadata and step summaries:
-vpython3 scripts/luci_client.py get-build \
-  --build-id <BUILD_ID>
+luci build list -cl="<CL_NUMBER_OR_GERRIT_URL>" -n=100
 ```
 
-For example, for the URL
-`https://ci.chromium.org/ui/p/chromium/builders/try/linux-chromeos-rel/2769679/overview`:
+Inspect a build directly from a Milo/Buildbucket URL, `<PROJECT>/<BUCKET>/<BUILDER>/<NUMBER>`
+path, or `-buildid`:
+
 ```bash
-vpython3 scripts/luci_client.py resolve-build-id \
-  --builder "linux-chromeos-rel" \
-  --build-number 2769679 \
-  --project chromium \
-  --bucket try
+luci build get -failed-steps "chromium/try/linux-chromeos-rel/2769679"
+luci build get -buildid=<BUILD_ID> -failed-steps
 ```
 
-## 2. Find Builds for Gerrit CL
+- `-status=failure` on `luci build list` excludes `infra_failure`; omit
+  `-status` when checking a CL for both test and infra failures.
+- When a failed build has 0 test verdicts (compile, presubmit, or shard
+  timeout), inspect the failed step logs with `luci build log tail|get` (see the
+  `luci` skill's `references/chromium_cq.md` for presubmit and compilator
+  conventions).
 
-Find builds for a specific CL and patchset (defaults to non-successful builds):
+## 2. List Unexpected Test Failures
+
+List unexonerated failed/errored test verdicts in UI priority order:
 
 ```bash
-vpython3 scripts/find_cl_builds.py \
-  --cl <CL_NUMBER> \
-  [--patchset <PATCHSET>] \
-  [--all] \
-  [--host <HOST>]
+luci verdict list -invocationid=build-<BUILD_ID> [-flaky] [-exonerated] [-modulename=<MOD>] [-filter="<SUBSTR>"]
 ```
 
-> [!NOTE]
-> - By default, this command only returns builds that did not succeed
->   (e.g., FAILURE, INFRA_FAILURE). Use `--all` to include SUCCESSFUL builds.
-> - If `--patchset` is omitted, the script auto-detects the latest patchset via
->   the Gerrit REST API. If the latest patchset has 0 builds, it retries up to 3
->   preceding patchsets and reports which one it used in the `patchset` field of
->   each returned build (plus a `stderr` notice). Always check `patchset` before
->   attributing results to your current code.
-> - **Gerrit Auth Issue**: Auto-detecting patchset for internal CLs
->   (on `chromium-review.git.corp.google.com`) might fail with auth errors.
->   Workaround: Provide `--patchset` explicitly.
+- **Shard crashes & `CascadingFailureException` (task-grouped view)**:
+  `luci verdict list` prints a flat list without grouping by Swarming task. When
+  a build has many failures or `CascadingFailureException`s and you want to
+  identify shard crashes and triage the **first** failure per Swarming task, use
+  `list_failures.py`:
 
-## 3. List Unexpected Failures
+  ```bash
+  vpython3 scripts/list_failures.py \
+    --build-id <BUILD_ID> \
+    [--ignore-flaky] \
+    [--include-exonerated] \
+    [--limit <LIMIT>]
+  ```
 
-Get a clean list of tests that failed unexpectedly in a build, deduplicated and
-grouped by Swarming task:
+  (Also accepts `--builder "<BUILDER>" --build-number <NUMBER> [--project chromium] [--bucket ci]`. Unlike `luci verdict list`, `list_failures.py` includes flaky verdicts by default and has no output cap — pass `--ignore-flaky` and `--limit` on builds with many failures.)
 
-```bash
-vpython3 scripts/list_failures.py \
-  --build-id <BUILD_ID> \
-  [--ignore-flaky] \
-  [--include-exonerated] \
-  [--limit <LIMIT>]
+## 3. Inspect Failure Logs & Artifacts
 
-# Or resolve builder directly:
-vpython3 scripts/list_failures.py \
-  --builder "<BUILDER>" \
-  --build-number <NUMBER> \
-  [--project chromium] \
-  [--bucket ci] \
-  [--limit <LIMIT>]
-```
-
-- **Filtering:** By default, exonerated test variants (known flakes and baseline
-  expectations) are excluded, and results are sorted with unexonerated
-  `UNEXPECTED` regressions first.
-- **Ignore Flakes:** Use `--ignore-flaky` to filter out flaky tests and return
-  only unexonerated `UNEXPECTED` failures.
-- **Include Exonerated:** Use `--include-exonerated` to include exonerated test
-  variants in the output.
-- **Triage Priority:** If multiple tests share a `task` ID, triage **one**
-  result first (often indicating a shard crash or runner failure).
-
-## 4. Fetch Log Snippet
-
-Retrieve a filtered failure log snippet using the result name (`res`) from step
-3:
+Inspect combined retries, primary error, exonerations, and inline failure
+artifacts before fetching raw logs:
 
 ```bash
-vpython3 scripts/fetch_log.py \
-  --res "<RES_NAME>" \
-  [--artifact-id <ARTIFACT_ID>] \
-  [--raw]
-
-# List a result's artifacts (ID, content type, size):
-vpython3 scripts/fetch_log.py --res "<RES_NAME>" --list-artifacts
-```
-
-By default it reads the `test_log`/`stdout` text artifact (falling back to the
-first text artifact and printing the available artifact IDs to stderr if none
-exists); pass `--artifact-id` to read a different one.
-
-## 5. Check Specific Test in a Single Build (`check_test.py`)
-
-Query **ResultDB** for all runs (passing and failing) matching a regex inside **1
-specific build**:
-
-```bash
-vpython3 scripts/check_test.py \
-  --build-id <BUILD_ID> \
-  --test-regex "<TEST_REGEX>"
-
-# Or resolve builder directly:
-vpython3 scripts/check_test.py \
-  --builder "<BUILDER>" \
-  --build-number <NUMBER> \
-  [--project chromium] \
-  [--bucket ci] \
-  --test-regex "<TEST_REGEX>"
-```
-
-- **When to use (`check_test` vs. `list_failures` / `test_history`)**:
-  - Unlike `list_failures.py` (which only returns unexpected failures), `check_test.py`
-    fetches **all** results (`expectancy: ALL`, including `PASS`), returning each
-    result's `res` resource name (usable directly with `fetch_log.py --res <RES>`)
-    and `err` (`primaryErrorMessage`). Use it to verify that a test actually ran and
-    passed in a specific build, or to discover the full ResultDB `testId` string from
-    a partial class/method regex.
-  - Unlike `test_history.py` (which looks across time/builders), `check_test.py`
-    is strictly scoped to a single build.
-
-## 6. Query Test History Across Builds & Builders (`test_history.py`)
-
-Query **LUCI Analysis** for historical verdicts of **1 specific test ID** (or
-substring) across time and CI/try builders:
-
-```bash
-# Formatted per-builder summary (default):
-vpython3 scripts/test_history.py \
-  (--test-id '<TEST_ID>' | --test-substring '<CLASS_OR_METHOD_SUBSTRING>') \
-  [--project <chromium|chrome>] \
-  [--builder <BUILDER>] \
-  [--bucket <BUCKET>] \
-  [--reviver-builder <TARGET_BUILDER>] \
-  [--device-os <DEVICE_OS>] \
-  [--device-type <DEVICE_TYPE>] \
-  [--os <OS>] \
-  [--test-suite <TEST_SUITE>] \
-  [--limit <LIMIT>] \
-  [--raw]
+luci verdict get -invocationid=build-<BUILD_ID> -testid='<TEST_ID>' [-varianthash=<HASH>]
+luci test-result get -invocationid=build-<BUILD_ID> -testid='<TEST_ID>' -resultid=<RESULT_ID>
 ```
 
 > [!IMPORTANT]
-> **Single Quotes Required**: ResultDB Test IDs often contain exclamation marks
-> (e.g. `!junit` or `!gtest`). Always enclose `--test-id` in **single quotes**
-> (`'...'`) to prevent Bash from attempting history expansion
-> (`bash: !...: event not found`).
+> **Single-quote ResultDB test IDs**: Always wrap `-testid='<TEST_ID>'` in
+> single quotes in POSIX shells so `\:` and `!` (e.g. `!junit`, `!gtest`) are
+> not mangled by shell escaping or history expansion.
 
-- **When to use**: Once you have a test ID (from `list_failures.py` or `check_test.py`),
-  or a `Class#method` substring (`--test-substring`, mutually exclusive with
-  `--test-id`), use `test_history.py` to check if a failure is a fresh trunk
-  regression, a known flake across multiple builders, or isolated to your CL.
-- **Parallel Per-Builder Fair Sampling**: When `--builder` is omitted, discovers
-  active builders via `QueryVariants` and fetches recent verdicts per builder in
-  parallel (`--limit` defaults to `15` verdicts/builder across `ci` builders, or `100`
-  verdicts when a single `--builder` is specified). This prevents high-frequency bots
-  from crowding out slower platform/form-factor bots.
-- **Per-Builder Structuring**: Failing and flaky builders are sorted first, while
-  100% passing builders are condensed into a single summary line. Builders where
-  the test only ever skipped (e.g. disabled or restricted there by `@DisableIf`
-  or `@Restriction`) are listed separately as `Skipped-only Builders`; they say
-  nothing about whether it passes.
-- **Test Reviver Runs**: `--bucket reviver` lists each target builder the reviver
-  stands in for as `reviver/runner (ci/<TARGET_BUILDER>)`. Use
-  `--reviver-builder <TARGET_BUILDER>` (implies `--bucket reviver`) for one
-  target's runs; `--builder` there names the runner itself.
-- **Timeline Glyphs**: Displays recent verdicts ordered newest →
-  oldest (`P` = Pass, `F` = Fail, `R` = Flaky/Pass on Retry, `S` = Skip), along
-  with daily breakdowns.
-- **Try Builders**: `--bucket try` works with or without `--builder`. LUCI
-  Analysis try variants carry no `bucket` key, so they are found by its absence.
-- **Raw Output**: Use `--raw` to print raw JSON verdicts instead of the summary.
-- **Substring Resolution & Fuzzy Search Fallback**: Pass `--test-substring` (or a
-  short `Class#method` to `--test-id`) to auto-resolve via `QueryTests`
-  (`--test-id` and `--test-substring` are mutually exclusive). If no verdicts are
-  found, matching candidate Test IDs are printed.
+- For large/noisy test logs, diff against recent passing runs with
+  `luci artifact compare` or inspect specific artifacts with
+  `luci artifact list|head|tail|get` (see the `luci` skill).
+- If ResultDB has no artifacts (early crash or purged logs), inspect the step
+  log via `luci build log tail -buildid=<BUILD_ID> -step='<STEP>'` or `bb log`.
 
-## Troubleshooting
+## 4. Check Whether a Specific Test Ran in a Single Build
 
-- **"No Artifacts Found"**: This can happen if the build failed before producing
-  ResultDB artifacts, if the logs were purged (old build), or if there is an
-  auth issue (`bb auth-login`).
-- **Fallback**: If artifacts are missing, use `bb log <build_id> <step_name>`
-  (from the `buildbucket` skill) to see the raw step output.
+> [!WARNING]
+> **Never** run `luci verdict list -all-statuses` or `-passed` on a full
+> Chromium CI build — client-side pagination over hundreds of thousands of
+> passing verdicts times out.
 
-## Implementation Notes
+- **Existing test**: Resolve the canonical `-testid` with
+  `luci analysis test-history -project=chromium -test-substring="<SUBSTR>"`,
+  then call `luci verdict get -invocationid=build-<BUILD_ID> -testid='<TEST_ID>'`.
+- **Partial regex, whole test class in one call, or brand-new test added on a
+  CL** (not yet in LUCI Analysis's 90-day index): Use `check_test.py`, which
+  queries `ResultDB.QueryTestResults` with `expectancy: ALL` and `testIdRegexp`
+  scoped to that single build:
 
-1. **Task-Based Triage:** A shard crash often manifests as
-   `CascadingFailureException`. Triage the root failure in that shard first by
-   checking the first failure in a task group.
-2. **Log Filtering:** The `fetch_log.py` command automatically filters for
-   exception and error lines, gtest `file:line: Failure` assertions (with their
-   `Actual`/`Expected` lines), `Check failed`, `FATAL`, `FAIL`, and leak reports
-   to keep the context window clean. Use `--raw` for the full log.
+  ```bash
+  vpython3 scripts/check_test.py \
+    --build-id <BUILD_ID> \
+    --test-regex "<TEST_REGEX>"
+  ```
+
+  Returns every matching run (including `PASS`), with `res` resource names
+  (usable with `fetch_log.py --res "<RES>"`) and `err`.
+
+## 5. Query Cross-Builder Test History (CI, CQ, Reviver)
+
+Check whether a failure is a fresh trunk regression, a known multi-builder
+flake, or isolated to one CL:
+
+```bash
+luci analysis test-history -project=chromium \
+  (-testid='<TEST_ID>' | -test-substring="<CLASS_OR_METHOD>") \
+  [-variant=bucket:ci] \
+  [-variant=builder:<BUILDER>] \
+  [-days=14] \
+  [-limit=10]
+```
+
+Chrome-specific filtering conventions:
+
+- **CI vs. CQ trybots**: Pass `-variant=bucket:ci` to evaluate CI stability
+  without trybot noise. For CQ trybot history, pass `-subrealm=try` (try
+  variants carry no `bucket` key, so `-variant=bucket:try` does not match).
+- **Upstream vs. downstream**: Query both `-project=chromium` (upstream) and
+  `-project=chrome` (downstream/branded) when triaging Clank or Chrome-branded
+  failures.
+- **Test Reviver**: Filter with `-variant=bucket:reviver` for all reviver runs,
+  or `-variant=reviver_builder:<TARGET_BUILDER>` to isolate the target builder a
+  reviver runner stands in for.
+- **Skipped-only variants**: `luci analysis test-history` separates
+  `skipped-only` variants (e.g., disabled or restricted by `@DisableIf` /
+  `@Restriction`); a skipped-only builder does not indicate the test passes
+  there.
+- **Masked expected failures (`blink_web_tests` / WPT)**: Failures matched by
+  `TestExpectations` report `Status: PASSED`. Before treating a suppressed web
+  test as passing, inspect its inline artifacts with `luci test-result get`
+  (see the `luci` skill's `references/artifacts_and_identifiers.md`).
+
+## 6. Fallbacks & Bundled Scripts
+
+For raw `summaryHtml` `<a href>` links (e.g., Skia Gold / Android
+instrumentation links stripped by `luci`), standalone LogDog streams, or
+`bb`/`prpc`/`rdb` fallbacks, see the `luci` skill's `references/fallbacks.md`.
+
+Bundled `scripts/` kept for the gaps above and existing downstream callers
+(deprecated in favor of the `luci` CLI; TODO(crbug.com/594483573): remove once
+remaining callers and gaps migrate): `find_cl_builds.py`, `list_failures.py`,
+`check_test.py`, `fetch_log.py`, `test_history.py`, and `luci_client.py`.
