@@ -12,6 +12,7 @@
 #
 # Example invocation:
 #   depot_tools/setup_btrfs_loop.sh
+#   depot_tools/setup_btrfs_loop.sh --metadata-profile single
 
 set -e # Exit immediately if a command exits with a non-zero status.
 
@@ -21,6 +22,92 @@ IMAGE_DIR="/var/lib/btrfs"
 IMAGE_FILE="${IMAGE_DIR}/btrfs.img"
 MOUNT_POINT="/usr/local/btrfs_mount"
 FSTAB_OPTS="loop,nofail,compress=zstd:3,discard=async,user_subvol_rm_allowed"
+# Metadata profile passed to 'mkfs.btrfs -m' (auto, single, or dup).
+# 'auto' picks 'single' when every underlying disk under IMAGE_DIR is a Google
+# persistent disk (SCSI Google/PersistentDisk or NVMe nvme_card-pd), and 'dup'
+# on any other disk so Btrfs can repair a corrupted metadata block.
+METADATA_PROFILE="auto"
+
+usage() {
+  cat <<'EOF'
+Usage: setup_btrfs_loop.sh [--metadata-profile <auto|single|dup>]
+
+  --metadata-profile PROFILE  'auto' (default) picks 'single' when every
+                              underlying disk under the image directory is a
+                              Google persistent disk, and 'dup' otherwise.
+  -h, --help                  Show this help message and exit.
+EOF
+}
+
+resolve_metadata_profile() {
+  local requested="$1" image_dir="$2"
+  RESOLVED_METADATA_PROFILE="dup"
+  if [[ "${requested}" != "auto" ]]; then
+    RESOLVED_METADATA_PROFILE="${requested}"
+    METADATA_PROFILE_REASON="requested"
+    return
+  fi
+
+  local existing="${image_dir}"
+  while [[ ! -e "${existing}" && "${existing}" != "/" \
+           && "${existing}" != "." ]]; do
+    existing="$(dirname -- "${existing}")"
+  done
+
+  local source lsblk_out
+  if ! source="$(findmnt -n -o SOURCE --target "${existing}" 2>/dev/null)"; then
+    METADATA_PROFILE_REASON="findmnt failed"
+    return
+  fi
+  source="${source%%\[*}"
+  if [[ "${source}" != /dev/* ]]; then
+    METADATA_PROFILE_REASON="not a block device"
+    return
+  fi
+  if ! lsblk_out="$(lsblk -s -n -P -o TYPE,VENDOR,MODEL \
+                    "${source}" 2>/dev/null)"; then
+    METADATA_PROFILE_REASON="lsblk failed"
+    return
+  fi
+  if awk -F'"' '
+      $2 == "disk" {
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", $4)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", $6)
+        n++
+        if (!(($4 == "Google" && $6 == "PersistentDisk") ||
+              ($4 == "" && $6 == "nvme_card-pd"))) bad = 1
+      }
+      END { exit (n && !bad) ? 0 : 1 }
+    ' <<< "${lsblk_out}"; then
+    RESOLVED_METADATA_PROFILE="single"
+    METADATA_PROFILE_REASON="Google persistent disk"
+  else
+    METADATA_PROFILE_REASON="not confirmed Google persistent disk"
+  fi
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --metadata-profile)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --metadata-profile requires a value." >&2
+        usage >&2; exit 1
+      fi
+      METADATA_PROFILE="$2"; shift 2 ;;
+    -h|--help)
+      usage; exit 0 ;;
+    *)
+      echo "ERROR: Unknown option: $1" >&2
+      usage >&2; exit 1 ;;
+  esac
+done
+
+case "${METADATA_PROFILE}" in
+  auto|single|dup) ;;
+  *)
+    echo "ERROR: Invalid profile '${METADATA_PROFILE}' (use auto|single|dup)." >&2
+    exit 1 ;;
+esac
 
 echo "--- Starting Btrfs file-backed filesystem setup ---"
 
@@ -38,6 +125,10 @@ if [[ $EUID -eq 0 ]]; then
    echo "ERROR: This script should not be run as root, but it will use sudo."
    exit 1
 fi
+
+resolve_metadata_profile "${METADATA_PROFILE}" "${IMAGE_DIR}"
+echo "Btrfs metadata profile: ${RESOLVED_METADATA_PROFILE}" \
+  "(${METADATA_PROFILE_REASON})."
 
 # --- 1. Create Directories ---
 echo "Creating directories (if they don't exist)..."
@@ -61,8 +152,8 @@ else
 fi
 
 # --- 3. Format the Image File with Btrfs ---
-echo "Formatting ${IMAGE_FILE} with Btrfs..."
-sudo mkfs.btrfs -f -L chromium_btrfs "${IMAGE_FILE}"
+echo "Formatting ${IMAGE_FILE} with Btrfs (metadata profile: ${RESOLVED_METADATA_PROFILE})..."
+sudo mkfs.btrfs -f -m "${RESOLVED_METADATA_PROFILE}" -L chromium_btrfs "${IMAGE_FILE}"
 echo "Btrfs filesystem created."
 
 # --- 4. Update /etc/fstab ---
