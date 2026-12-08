@@ -630,68 +630,68 @@ infra/tools/luci/lucicfg/windows-arm64
 	impicEsE7gfg3XB_qP8bB-tJwsdIXltaDNlVeakPyYEC
 
 infra/tools/luci/vpython3/linux-386
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	68pglv-MAGfkvV9wIcHacBSZmSIxVtEn94brAMSusW0C
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	qKKC6A7FCcLlvqfqQ-a-LL2udJlAGTsU_IUB5EvR7foC
 
 infra/tools/luci/vpython3/linux-amd64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	PkEyCBP1BXbm4qNkmC8jE34-QDqzOMQFa0kIV3JdaRAC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	6A8ZOT0aBKBluAl1QQtKVmcYPryPqWLBasyMi6t-FfUC
 
 infra/tools/luci/vpython3/linux-arm64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	JQ-0Sw7k1L3y9wdOIZaueBCt_L6Sb-65RjM3pC9wSuwC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	clH22H5FpBPzPVVhHfAWihApG4BJiAfXsYlbmD2Aj9kC
 
 infra/tools/luci/vpython3/linux-armv6l
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	MOCpQuaA6wq22n8PKJ776llCtCwyhlnAZNHnbI-7wqoC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	G0ophreIZ76Wzn60bl-fULZn12KolB-eO-TjmSgpohcC
 
 infra/tools/luci/vpython3/linux-loong64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	fOVyWQWxtcWhMSdDmzGzZw8hcKHL6Vjx5fFLyTaCokYC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	-_aXQj8iHMdjMx12yLuEAtKWlbTJgpqUVDen5v3EtOwC
 
 infra/tools/luci/vpython3/linux-mips64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	uvZPDb-1jEexmYdcTo0YrjHE4_9mvv65__Gb6WIAwysC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	8eHYSIFo8fVHXMtL1wLiockBzKkPJuESLiu5kXUQEIcC
 
 infra/tools/luci/vpython3/linux-mips64le
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	EgBy0P5AZPMlGNp6t-L69ICBQCiodTxbTOO38vRfyA0C
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	-_5WwkeA0TRQWrcRW-AhhW288TePkyQ_vMkOyFa91yEC
 
 infra/tools/luci/vpython3/linux-mipsle
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	sjIeMJwJVbb4x_gHwA2nYuEe2Pf4UYLkbJJAtxlvmloC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	K2ozbi-ANLUXb-SIFZlK4IK1Xhtwd6SqyTa9BpdNteUC
 
 infra/tools/luci/vpython3/linux-ppc64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	AD_Yz0BW6qhaxpjGmqYofM-ZcDC9Y977sBFyXEPedF0C
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	TBinboiiyQjgg29Q2i0jaVLiD6EkvtIGbXwzWbujKgEC
 
 infra/tools/luci/vpython3/linux-ppc64le
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	s5JwU8BBmGQYzjm7xsB677k3JSH3-fb0d19auulhhpsC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	ooUnyRg35HqJZNkkqxidFo74-EijUNrXPbaaXEPq91oC
 
 infra/tools/luci/vpython3/linux-riscv64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	5uWOc0ufUBgHEyT23TsPzT2YpFc-geZBln9nkViVa9EC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	2ESsmeaO5P79C9PMF3Rg872xxES_CrhuFSGN4DsNeuMC
 
 infra/tools/luci/vpython3/linux-s390x
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	jjFiqXd1GhiEq76GUHP9SYsuxZ589OCAXeo83MDgLQwC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	SRkD2mPy9Pu091RskbxLq6mwrB1eDPW0XTxmctdUO5IC
 
 infra/tools/luci/vpython3/mac-amd64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	bDjWU5Grg5FZujO2JXVhfuUW7sO09UN6dnK1gD0-_vsC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	NLNg8Ae-BRkHAcx4mtxEe50IHD8qRioM0Lury44zxsUC
 
 infra/tools/luci/vpython3/mac-arm64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	WP-lYjWpabQMRmAYBl2MUIXMGwmSzDvqvQoTTNvnz6QC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	XYaXc9o6ibL84FXoQsFpOdfHqCHpEeTzjoyAhiQ5jYsC
 
 infra/tools/luci/vpython3/windows-amd64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	upvs4l2mB8p1hG7jiGw8c6iet8cvn2jVf1FX1TbJDycC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	kHFiJQ0BXObVsG0nB0lgs0S3B6ozwfDVq7tTWwdd0YQC
 
 infra/tools/luci/vpython3/windows-arm64
-	git_revision:e79a46192c1096672a2f1b2ac1394fb5dc12ca38
-	ZtSBmRQJxYKFDX7XWSkB6XzHnD1Ef4YYYsUUuvbEyrIC
+	git_revision:c43a96b8aec508b4e026cf2eaa1065ff6a08d3f9
+	rpDYQZ1lPWZ8nTKs3ak-t027dv-JsrCIHryDk1EA01wC
 
 infra/tools/mac_toolchain/mac-amd64
 	git_revision:c608fcfc55805a4d856e3f13496cd61db4abf264
