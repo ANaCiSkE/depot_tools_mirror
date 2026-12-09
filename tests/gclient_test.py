@@ -333,6 +333,50 @@ class GclientTest(trial_dir.TestCase):
         self.assertFalse(obj.dependencies[0].managed)
         self.assertTrue(obj.dependencies[1].managed)
 
+    def testShouldRecurseSolutionConfig(self):
+        parser = gclient.OptionParser()
+        options, _ = parser.parse_args([])
+        write(
+            ".gclient",
+            "solutions = [\n"
+            '  { "name": "foo", "url": "https://example.com/foo" },\n'
+            '  { "name": "bar", "url": "https://example.com/bar", '
+            '"should_recurse": False },\n'
+            "]",
+        )
+        obj = gclient.GClient.LoadCurrentConfig(options)
+        self.assertTrue(obj.dependencies[0].should_recurse)
+        self.assertFalse(obj.dependencies[1].should_recurse)
+
+    def testShouldRecurseFalseSkipsDepsAndHooks(self):
+        write(
+            ".gclient",
+            "solutions = [\n"
+            '  { "name": "foo", "url": "svn://example.com/foo", '
+            '"should_recurse": False },\n'
+            "]",
+        )
+        write(
+            os.path.join("foo", "DEPS"),
+            "deps = {\n"
+            '  "foo/child": "svn://example.com/child",\n'
+            "}\n"
+            "hooks = [\n"
+            '  { "pattern": ".", "action": ["cmd1", "arg1"] },\n'
+            "]\n",
+        )
+        parser = gclient.OptionParser()
+        options, _ = parser.parse_args([])
+        options.force = True
+        obj = gclient.GClient.LoadCurrentConfig(options)
+        obj.RunOnDeps("None", [])
+        self.assertEqual(
+            [("foo", "svn://example.com/foo")],
+            self._get_processed(),
+        )
+        self.assertEqual((), obj.dependencies[0].dependencies)
+        self.assertEqual([], obj.GetHooks(options))
+
     def testAutofix(self):
         # Invalid urls causes pain when specifying requirements. Make sure it's
         # auto-fixed.

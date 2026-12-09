@@ -49,6 +49,20 @@ def GenTests(api):
     + api.post_process(post_process.DropExpectation)
   )
 
+  yield (
+    api.test("should_recurse_false")
+    + api.runtime(is_experimental=False)
+    + api.buildbucket.try_build(project="infra")
+    + api.presubmit(should_recurse=False)
+    + api.post_check(
+      lambda check, steps: check(
+        any("'should_recurse': False" in arg for arg in steps["bot_update"].cmd)
+      )
+    )
+    + api.post_process(post_process.StatusSuccess)
+    + api.post_process(post_process.DropExpectation)
+  )
+
   yield api.test(
     "failed_commit",
     api.runtime(is_experimental=False),

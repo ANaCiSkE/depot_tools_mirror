@@ -27,6 +27,7 @@ def BaseConfig(
         revision=Single(
           (str, gclient_api.RevisionResolver), required=False, hidden=True
         ),
+        should_recurse=Single(bool, empty_val=True, required=False),
       )
     ),
     deps_os=Dict(value_type=str),

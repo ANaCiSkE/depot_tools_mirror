@@ -872,11 +872,11 @@ Raises:
 
 #### **class [PresubmitApi](/recipes/recipe_modules/presubmit/api.py#19)([RecipeApi][recipe_engine/wkt/RecipeApi]):**
 
-&mdash; **def [\_\_call\_\_](/recipes/recipe_modules/presubmit/api.py#30)(self, \*args, \*\*kwargs):**
+&mdash; **def [\_\_call\_\_](/recipes/recipe_modules/presubmit/api.py#35)(self, \*args, \*\*kwargs):**
 
 Returns a presubmit step.
 
-&mdash; **def [execute](/recipes/recipe_modules/presubmit/api.py#133)(self, bot_update_step, skip_owners=False, run_all=False):**
+&mdash; **def [execute](/recipes/recipe_modules/presubmit/api.py#141)(self, bot_update_step, skip_owners=False, run_all=False):**
 
 Runs presubmit and sets summary markdown if applicable.
 
@@ -890,7 +890,7 @@ Args:
 Returns:
   a RawResult object, suitable for being returned from RunSteps.
 
-&mdash; **def [prepare](/recipes/recipe_modules/presubmit/api.py#63)(self, root_solution_revision=None):**
+&mdash; **def [prepare](/recipes/recipe_modules/presubmit/api.py#68)(self, root_solution_revision=None):**
 
 Sets up a presubmit run.
 
@@ -907,9 +907,9 @@ Args:
 Returns:
   the StepResult from the bot_update step.
 
-&emsp; **@property**<br>&mdash; **def [presubmit\_support\_path](/recipes/recipe_modules/presubmit/api.py#26)(self):**
+&emsp; **@property**<br>&mdash; **def [presubmit\_support\_path](/recipes/recipe_modules/presubmit/api.py#31)(self):**
 
-&mdash; **def [upload\_findings\_from\_result](/recipes/recipe_modules/presubmit/api.py#242)(self, result_json):**
+&mdash; **def [upload\_findings\_from\_result](/recipes/recipe_modules/presubmit/api.py#250)(self, result_json):**
 
 Parse code findings from presubmit results and then upload them.
 

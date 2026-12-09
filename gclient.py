@@ -2734,7 +2734,7 @@ it or fix the checkout.
                         custom_hooks=s.get("custom_hooks", []),
                         deps_file=s.get("deps_file", "DEPS"),
                         should_process=True,
-                        should_recurse=True,
+                        should_recurse=s.get("should_recurse", True),
                         relative=None,
                         condition=None,
                         print_outbuf=True,

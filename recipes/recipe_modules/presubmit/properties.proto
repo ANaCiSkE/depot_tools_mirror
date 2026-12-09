@@ -11,4 +11,8 @@ message InputProperties {
   // Timeout for presubmit execution, in seconds.
   // Defaults to 480s (8 minutes).
   int32 timeout_s = 2;
+  // Whether gclient should recurse into solution DEPS files during checkout.
+  // Defaults to true when unset; set to false for presubmit builders whose
+  // checks only inspect the solution repository itself.
+  optional bool should_recurse = 3;
 }

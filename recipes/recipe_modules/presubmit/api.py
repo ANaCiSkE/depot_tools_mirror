@@ -22,6 +22,11 @@ class PresubmitApi(recipe_api.RecipeApi):
 
     self._runhooks = properties.runhooks
     self._timeout_s = properties.timeout_s or _DEFAULT_TIMEOUT_S
+    self._should_recurse = (
+      properties.should_recurse
+      if properties.HasField("should_recurse")
+      else None
+    )
 
   @property
   def presubmit_support_path(self):
@@ -83,6 +88,9 @@ class PresubmitApi(recipe_api.RecipeApi):
     )
 
     # Expect callers to have already set up their gclient configuration.
+    if self._should_recurse is not None:
+      for solution in self.m.gclient.c.solutions:
+        solution.should_recurse = self._should_recurse
 
     bot_update_step = self.m.bot_update.ensure_checkout(
       timeout=3600,
