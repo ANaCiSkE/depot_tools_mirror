@@ -6284,31 +6284,54 @@ class TestGitCl(unittest.TestCase):
             with self.assertRaises(SystemExitMock):
                 git_cl.main(["diff"])
 
+    _ARCHIVE_FOR_EACH_REF_CMD = [
+        "git",
+        "for-each-ref",
+        (
+            "--format=%(refname)%00%(upstream)%00"
+            "%(upstream:short)%00%(upstream:track,nobracket)"
+        ),
+        "refs/heads",
+    ]
+
+    def _setUpArchiveCalls(
+        self,
+        heads_output,
+        extra_calls=(),
+        tags_output="",
+    ):
+        self.calls = [
+            ((self._ARCHIVE_FOR_EACH_REF_CMD,), heads_output),
+            (
+                (["git", "for-each-ref", "--format=%(refname)", "refs/tags"],),
+                tags_output,
+            ),
+            *extra_calls,
+        ]
+
+    def _patchArchiveStatuses(self, statuses):
+        mock.patch(
+            "git_cl.get_cl_statuses",
+            lambda branches, fine_grained, max_processes: [
+                (MockChangelistWithBranchAndIssue(branch, issue), status)
+                for branch, issue, status in statuses
+            ],
+        ).start()
+
     @unittest.skipIf(
         gclient_utils.IsEnvCog(), "not supported in non-git environment"
     )
     def test_archive(self):
-        self.calls = [
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/heads"],),
-                "refs/heads/main\nrefs/heads/foo\nrefs/heads/bar",
-            ),
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/tags"],),
-                "",
-            ),
-            ((["git", "tag", "git-cl-archived-456-foo", "foo"],), ""),
-            ((["git", "branch", "-D", "foo"],), ""),
-        ]
-
-        mock.patch(
-            "git_cl.get_cl_statuses",
-            lambda branches, fine_grained, max_processes: [
-                (MockChangelistWithBranchAndIssue("main", 1), "open"),
-                (MockChangelistWithBranchAndIssue("foo", 456), "closed"),
-                (MockChangelistWithBranchAndIssue("bar", 789), "open"),
+        self._setUpArchiveCalls(
+            "refs/heads/main\0\0\0\nrefs/heads/foo\0\0\0\nrefs/heads/bar\0\0\0",
+            extra_calls=[
+                ((["git", "tag", "git-cl-archived-456-foo", "foo"],), ""),
+                ((["git", "branch", "-D", "foo"],), ""),
             ],
-        ).start()
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
 
         self.assertEqual(0, git_cl.main(["archive", "-f"]))
 
@@ -6316,27 +6339,17 @@ class TestGitCl(unittest.TestCase):
         gclient_utils.IsEnvCog(), "not supported in non-git environment"
     )
     def test_archive_tag_collision(self):
-        self.calls = [
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/heads"],),
-                "refs/heads/main\nrefs/heads/foo\nrefs/heads/bar",
-            ),
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/tags"],),
-                "refs/tags/git-cl-archived-456-foo",
-            ),
-            ((["git", "tag", "git-cl-archived-456-foo-2", "foo"],), ""),
-            ((["git", "branch", "-D", "foo"],), ""),
-        ]
-
-        mock.patch(
-            "git_cl.get_cl_statuses",
-            lambda branches, fine_grained, max_processes: [
-                (MockChangelistWithBranchAndIssue("main", 1), "open"),
-                (MockChangelistWithBranchAndIssue("foo", 456), "closed"),
-                (MockChangelistWithBranchAndIssue("bar", 789), "open"),
+        self._setUpArchiveCalls(
+            "refs/heads/main\0\0\0\nrefs/heads/foo\0\0\0\nrefs/heads/bar\0\0\0",
+            tags_output="refs/tags/git-cl-archived-456-foo",
+            extra_calls=[
+                ((["git", "tag", "git-cl-archived-456-foo-2", "foo"],), ""),
+                ((["git", "branch", "-D", "foo"],), ""),
             ],
-        ).start()
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
 
         self.assertEqual(0, git_cl.main(["archive", "-f"]))
 
@@ -6344,23 +6357,8 @@ class TestGitCl(unittest.TestCase):
         gclient_utils.IsEnvCog(), "not supported in non-git environment"
     )
     def test_archive_current_branch_fails(self):
-        self.calls = [
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/heads"],),
-                "refs/heads/main",
-            ),
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/tags"],),
-                "",
-            ),
-        ]
-
-        mock.patch(
-            "git_cl.get_cl_statuses",
-            lambda branches, fine_grained, max_processes: [
-                (MockChangelistWithBranchAndIssue("main", 1), "closed")
-            ],
-        ).start()
+        self._setUpArchiveCalls("refs/heads/main\0\0\0")
+        self._patchArchiveStatuses([("main", 1, "closed")])
 
         self.assertEqual(1, git_cl.main(["archive", "-f"]))
 
@@ -6368,25 +6366,12 @@ class TestGitCl(unittest.TestCase):
         gclient_utils.IsEnvCog(), "not supported in non-git environment"
     )
     def test_archive_dry_run(self):
-        self.calls = [
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/heads"],),
-                "refs/heads/main\nrefs/heads/foo\nrefs/heads/bar",
-            ),
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/tags"],),
-                "",
-            ),
-        ]
-
-        mock.patch(
-            "git_cl.get_cl_statuses",
-            lambda branches, fine_grained, max_processes: [
-                (MockChangelistWithBranchAndIssue("main", 1), "open"),
-                (MockChangelistWithBranchAndIssue("foo", 456), "closed"),
-                (MockChangelistWithBranchAndIssue("bar", 789), "open"),
-            ],
-        ).start()
+        self._setUpArchiveCalls(
+            "refs/heads/main\0\0\0\nrefs/heads/foo\0\0\0\nrefs/heads/bar\0\0\0",
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
 
         self.assertEqual(0, git_cl.main(["archive", "-f", "--dry-run"]))
 
@@ -6394,26 +6379,27 @@ class TestGitCl(unittest.TestCase):
         gclient_utils.IsEnvCog(), "not supported in non-git environment"
     )
     def test_archive_no_tags(self):
-        self.calls = [
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/heads"],),
-                "refs/heads/main\nrefs/heads/foo\nrefs/heads/bar",
-            ),
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/tags"],),
-                "",
-            ),
-            ((["git", "branch", "-D", "foo"],), ""),
-        ]
+        self._setUpArchiveCalls(
+            "refs/heads/main\0\0\0\nrefs/heads/foo\0\0\0\nrefs/heads/bar\0\0\0",
+            extra_calls=[((["git", "branch", "-D", "foo"],), "")],
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
 
-        mock.patch(
-            "git_cl.get_cl_statuses",
-            lambda branches, fine_grained, max_processes: [
-                (MockChangelistWithBranchAndIssue("main", 1), "open"),
-                (MockChangelistWithBranchAndIssue("foo", 456), "closed"),
-                (MockChangelistWithBranchAndIssue("bar", 789), "open"),
-            ],
-        ).start()
+        self.assertEqual(0, git_cl.main(["archive", "-f", "--notags"]))
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    def test_archive_no_tags_skips_tag_cleanup_on_deletion_error(self):
+        self._setUpArchiveCalls(
+            "refs/heads/main\0\0\0\nrefs/heads/foo\0\0\0\nrefs/heads/bar\0\0\0",
+            extra_calls=[((["git", "branch", "-D", "foo"],), CERR1)],
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
 
         self.assertEqual(0, git_cl.main(["archive", "-f", "--notags"]))
 
@@ -6421,34 +6407,23 @@ class TestGitCl(unittest.TestCase):
         gclient_utils.IsEnvCog(), "not supported in non-git environment"
     )
     def test_archive_tag_cleanup_on_branch_deletion_error(self):
-        self.calls = [
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/heads"],),
-                "refs/heads/main\nrefs/heads/foo\nrefs/heads/bar",
-            ),
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/tags"],),
-                "",
-            ),
-            (
-                (["git", "tag", "git-cl-archived-456-foo", "foo"],),
-                "refs/tags/git-cl-archived-456-foo",
-            ),
-            ((["git", "branch", "-D", "foo"],), CERR1),
-            (
-                (["git", "tag", "-d", "git-cl-archived-456-foo"],),
-                "refs/tags/git-cl-archived-456-foo",
-            ),
-        ]
-
-        mock.patch(
-            "git_cl.get_cl_statuses",
-            lambda branches, fine_grained, max_processes: [
-                (MockChangelistWithBranchAndIssue("main", 1), "open"),
-                (MockChangelistWithBranchAndIssue("foo", 456), "closed"),
-                (MockChangelistWithBranchAndIssue("bar", 789), "open"),
+        self._setUpArchiveCalls(
+            "refs/heads/main\0\0\0\nrefs/heads/foo\0\0\0\nrefs/heads/bar\0\0\0",
+            extra_calls=[
+                (
+                    (["git", "tag", "git-cl-archived-456-foo", "foo"],),
+                    "refs/tags/git-cl-archived-456-foo",
+                ),
+                ((["git", "branch", "-D", "foo"],), CERR1),
+                (
+                    (["git", "tag", "-d", "git-cl-archived-456-foo"],),
+                    "refs/tags/git-cl-archived-456-foo",
+                ),
             ],
-        ).start()
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
 
         self.assertEqual(0, git_cl.main(["archive", "-f"]))
 
@@ -6456,28 +6431,1217 @@ class TestGitCl(unittest.TestCase):
         gclient_utils.IsEnvCog(), "not supported in non-git environment"
     )
     def test_archive_with_format(self):
-        self.calls = [
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/heads"],),
-                "refs/heads/main\nrefs/heads/foo\nrefs/heads/bar",
-            ),
-            (
-                (["git", "for-each-ref", "--format=%(refname)", "refs/tags"],),
-                "",
-            ),
-            ((["git", "tag", "archived/12-foo", "foo"],), ""),
-            ((["git", "branch", "-D", "foo"],), ""),
-        ]
-
-        mock.patch(
-            "git_cl.get_cl_statuses",
-            lambda branches, fine_grained, max_processes: [
-                (MockChangelistWithBranchAndIssue("foo", 12), "closed")
+        self._setUpArchiveCalls(
+            "refs/heads/main\0\0\0\nrefs/heads/foo\0\0\0\nrefs/heads/bar\0\0\0",
+            extra_calls=[
+                ((["git", "tag", "archived/12-foo", "foo"],), ""),
+                ((["git", "branch", "-D", "foo"],), ""),
             ],
-        ).start()
+        )
+        self._patchArchiveStatuses([("foo", 12, "closed")])
 
         self.assertEqual(
             0, git_cl.main(["archive", "-f", "-p", "archived/{issue}-{branch}"])
+        )
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    def test_archive_ignores_blank_for_each_ref_lines(self):
+        self._setUpArchiveCalls(
+            "\nrefs/heads/main\0\0\0\n\nrefs/heads/foo\0\0\0\n",
+            extra_calls=[
+                ((["git", "tag", "git-cl-archived-456-foo", "foo"],), ""),
+                ((["git", "branch", "-D", "foo"],), ""),
+            ],
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed")]
+        )
+
+        self.assertEqual(0, git_cl.main(["archive", "-f"]))
+
+    def test_archive_find_orphaned_branches(self):
+        cases = [
+            (
+                "multi_level_deleted_chain",
+                {
+                    "main": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "a": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "b": git_cl._BranchUpstream(
+                        ref="refs/heads/a",
+                        short_name="a",
+                        is_gone=False,
+                    ),
+                    "c": git_cl._BranchUpstream(
+                        ref="refs/heads/b",
+                        short_name="b",
+                        is_gone=False,
+                    ),
+                },
+                {"a", "b"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="c",
+                        old_parent="b",
+                        new_parent="origin/main",
+                        new_parent_ref="refs/remotes/origin/main",
+                    ),
+                ],
+            ),
+            (
+                "surviving_intermediate_ancestor",
+                {
+                    "main": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "a": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "b": git_cl._BranchUpstream(
+                        ref="refs/heads/a",
+                        short_name="a",
+                        is_gone=False,
+                    ),
+                    "c": git_cl._BranchUpstream(
+                        ref="refs/heads/b",
+                        short_name="b",
+                        is_gone=False,
+                    ),
+                },
+                {"b"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="c",
+                        old_parent="b",
+                        new_parent="a",
+                        new_parent_ref="refs/heads/a",
+                    ),
+                ],
+            ),
+            (
+                "only_root_deleted_in_stack",
+                {
+                    "main": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "a": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "b": git_cl._BranchUpstream(
+                        ref="refs/heads/a",
+                        short_name="a",
+                        is_gone=False,
+                    ),
+                    "c": git_cl._BranchUpstream(
+                        ref="refs/heads/b",
+                        short_name="b",
+                        is_gone=False,
+                    ),
+                },
+                {"a"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="b",
+                        old_parent="a",
+                        new_parent="origin/main",
+                        new_parent_ref="refs/remotes/origin/main",
+                    ),
+                ],
+            ),
+            (
+                "unrelated_branches_untouched",
+                {
+                    "main": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "foo": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "deleted_child": git_cl._BranchUpstream(
+                        ref="refs/heads/foo",
+                        short_name="foo",
+                        is_gone=False,
+                    ),
+                    "preexisting_gone": git_cl._BranchUpstream(
+                        ref="refs/heads/old",
+                        short_name="old",
+                        is_gone=True,
+                    ),
+                    "tracks_remote_foo": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/foo",
+                        short_name="origin/foo",
+                        is_gone=False,
+                    ),
+                },
+                {"foo", "deleted_child"},
+                [],
+            ),
+            (
+                "branch_heads_remote_ancestor_and_slashed_branch",
+                {
+                    "feat/parent": git_cl._BranchUpstream(
+                        ref="refs/remotes/branch-heads/7000",
+                        short_name="branch-heads/7000",
+                        is_gone=False,
+                    ),
+                    "feat/child": git_cl._BranchUpstream(
+                        ref="refs/heads/feat/parent",
+                        short_name="feat/parent",
+                        is_gone=False,
+                    ),
+                },
+                {"feat/parent"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="feat/child",
+                        old_parent="feat/parent",
+                        new_parent="branch-heads/7000",
+                        new_parent_ref="refs/remotes/branch-heads/7000",
+                    ),
+                ],
+            ),
+        ]
+
+        for name, upstreams, deleted, expected in cases:
+            with self.subTest(case=name):
+                get_root = mock.Mock(return_value="origin/main")
+                actual = git_cl._FindOrphanedBranches(
+                    upstreams, deleted, get_root
+                )
+                self.assertEqual(expected, actual)
+                get_root.assert_not_called()
+
+    def test_archive_find_orphaned_branches_fallbacks_and_lazy_root(self):
+        cases = [
+            (
+                "no_upstream",
+                {
+                    "parent": git_cl._BranchUpstream(
+                        ref="",
+                        short_name="",
+                        is_gone=False,
+                    ),
+                    "child": git_cl._BranchUpstream(
+                        ref="refs/heads/parent",
+                        short_name="parent",
+                        is_gone=False,
+                    ),
+                },
+                {"parent"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="child",
+                        old_parent="parent",
+                        new_parent="origin/main",
+                        new_parent_ref="origin/main",
+                    ),
+                ],
+            ),
+            (
+                "gone_remote_upstream",
+                {
+                    "parent": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/old",
+                        short_name="origin/old",
+                        is_gone=True,
+                    ),
+                    "child": git_cl._BranchUpstream(
+                        ref="refs/heads/parent",
+                        short_name="parent",
+                        is_gone=False,
+                    ),
+                },
+                {"parent"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="child",
+                        old_parent="parent",
+                        new_parent="origin/main",
+                        new_parent_ref="origin/main",
+                    ),
+                ],
+            ),
+            (
+                "gone_local_upstream",
+                {
+                    "parent": git_cl._BranchUpstream(
+                        ref="refs/heads/old",
+                        short_name="old",
+                        is_gone=True,
+                    ),
+                    "child": git_cl._BranchUpstream(
+                        ref="refs/heads/parent",
+                        short_name="parent",
+                        is_gone=False,
+                    ),
+                },
+                {"parent"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="child",
+                        old_parent="parent",
+                        new_parent="origin/main",
+                        new_parent_ref="origin/main",
+                    ),
+                ],
+            ),
+            (
+                "tag_upstream",
+                {
+                    "parent": git_cl._BranchUpstream(
+                        ref="refs/tags/v1",
+                        short_name="tags/v1",
+                        is_gone=False,
+                    ),
+                    "child": git_cl._BranchUpstream(
+                        ref="refs/heads/parent",
+                        short_name="parent",
+                        is_gone=False,
+                    ),
+                },
+                {"parent"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="child",
+                        old_parent="parent",
+                        new_parent="origin/main",
+                        new_parent_ref="origin/main",
+                    ),
+                ],
+            ),
+            (
+                "two_node_cycle",
+                {
+                    "a": git_cl._BranchUpstream(
+                        ref="refs/heads/b",
+                        short_name="b",
+                        is_gone=False,
+                    ),
+                    "b": git_cl._BranchUpstream(
+                        ref="refs/heads/a",
+                        short_name="a",
+                        is_gone=False,
+                    ),
+                },
+                {"b"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="a",
+                        old_parent="b",
+                        new_parent="origin/main",
+                        new_parent_ref="origin/main",
+                    ),
+                ],
+            ),
+            (
+                "deleted_only_cycle",
+                {
+                    "a": git_cl._BranchUpstream(
+                        ref="refs/heads/b",
+                        short_name="b",
+                        is_gone=False,
+                    ),
+                    "b": git_cl._BranchUpstream(
+                        ref="refs/heads/a",
+                        short_name="a",
+                        is_gone=False,
+                    ),
+                    "c": git_cl._BranchUpstream(
+                        ref="refs/heads/b",
+                        short_name="b",
+                        is_gone=False,
+                    ),
+                },
+                {"a", "b"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="c",
+                        old_parent="b",
+                        new_parent="origin/main",
+                        new_parent_ref="origin/main",
+                    ),
+                ],
+            ),
+            (
+                "missing_local_branch",
+                {
+                    "parent": git_cl._BranchUpstream(
+                        ref="refs/heads/nonexistent",
+                        short_name="nonexistent",
+                        is_gone=False,
+                    ),
+                    "child": git_cl._BranchUpstream(
+                        ref="refs/heads/parent",
+                        short_name="parent",
+                        is_gone=False,
+                    ),
+                },
+                {"parent"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="child",
+                        old_parent="parent",
+                        new_parent="origin/main",
+                        new_parent_ref="origin/main",
+                    ),
+                ],
+            ),
+            (
+                "multiple_fallbacks_cached",
+                {
+                    "p1": git_cl._BranchUpstream(
+                        ref="",
+                        short_name="",
+                        is_gone=False,
+                    ),
+                    "p2": git_cl._BranchUpstream(
+                        ref="refs/tags/v1",
+                        short_name="tags/v1",
+                        is_gone=False,
+                    ),
+                    "c1": git_cl._BranchUpstream(
+                        ref="refs/heads/p1",
+                        short_name="p1",
+                        is_gone=False,
+                    ),
+                    "c2": git_cl._BranchUpstream(
+                        ref="refs/heads/p2",
+                        short_name="p2",
+                        is_gone=False,
+                    ),
+                },
+                {"p1", "p2"},
+                [
+                    git_cl._OrphanedBranch(
+                        branch="c1",
+                        old_parent="p1",
+                        new_parent="origin/main",
+                        new_parent_ref="origin/main",
+                    ),
+                    git_cl._OrphanedBranch(
+                        branch="c2",
+                        old_parent="p2",
+                        new_parent="origin/main",
+                        new_parent_ref="origin/main",
+                    ),
+                ],
+            ),
+        ]
+
+        for name, upstreams, deleted, expected in cases:
+            with self.subTest(case=name):
+                get_root = mock.Mock(return_value="origin/main")
+                actual = git_cl._FindOrphanedBranches(
+                    upstreams, deleted, get_root
+                )
+                self.assertEqual(expected, actual)
+                get_root.assert_called_once_with()
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("git_common.remove_merge_base")
+    @mock.patch("gclient_utils.AskForData")
+    def test_archive_reparent_interactive_confirmed(
+        self, mock_ask, mock_remove_merge_base
+    ):
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
+
+        for reparent_answer in ("y", ""):
+            with self.subTest(reparent_answer=reparent_answer):
+                mock_ask.reset_mock()
+                mock_remove_merge_base.reset_mock()
+                mock_ask.side_effect = ["y", reparent_answer]
+                sys.stdout.seek(0)
+                sys.stdout.truncate(0)
+                self._setUpArchiveCalls(
+                    "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+                    "refs/heads/foo\0refs/remotes/origin/main\0origin/main\0\n"
+                    "refs/heads/bar\0refs/heads/foo\0foo\0",
+                    extra_calls=[
+                        (
+                            (["git", "tag", "git-cl-archived-456-foo", "foo"],),
+                            "",
+                        ),
+                        ((["git", "branch", "-D", "foo"],), ""),
+                        (
+                            (
+                                [
+                                    "git",
+                                    "branch",
+                                    "--set-upstream-to=refs/remotes/origin/main",
+                                    "--",
+                                    "bar",
+                                ],
+                            ),
+                            "",
+                        ),
+                    ],
+                )
+
+                self.assertEqual(0, git_cl.main(["archive"]))
+                self.assertEqual([], self.calls)
+                mock_remove_merge_base.assert_called_once_with("bar")
+                self.assertEqual(
+                    mock_ask.call_args_list,
+                    [
+                        mock.call("\nProceed with deletion (Y/n)? "),
+                        mock.call(
+                            "\nSet upstream of orphaned child branch to "
+                            "origin/main (Y/n)? "
+                        ),
+                    ],
+                )
+                output = sys.stdout.getvalue()
+                self.assertIn(
+                    "Child branches whose upstream will be deleted:", output
+                )
+                self.assertIn("  bar (foo -> origin/main)", output)
+                self.assertIn(
+                    "Reparented bar to track origin/main (was foo).", output
+                )
+                self.assertIn("Job's done!", output)
+
+        with self.subTest(case="multiple_orphans_single_target_plural"):
+            mock_ask.reset_mock()
+            mock_remove_merge_base.reset_mock()
+            mock_ask.side_effect = ["y", "y"]
+            sys.stdout.seek(0)
+            sys.stdout.truncate(0)
+            self._patchArchiveStatuses(
+                [
+                    ("main", 1, "open"),
+                    ("foo", 456, "closed"),
+                    ("bar1", 701, "open"),
+                    ("bar2", 702, "open"),
+                ]
+            )
+            self._setUpArchiveCalls(
+                "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/foo\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/bar1\0refs/heads/foo\0foo\0\n"
+                "refs/heads/bar2\0refs/heads/foo\0foo\0",
+                extra_calls=[
+                    ((["git", "tag", "git-cl-archived-456-foo", "foo"],), ""),
+                    ((["git", "branch", "-D", "foo"],), ""),
+                    (
+                        (
+                            [
+                                "git",
+                                "branch",
+                                "--set-upstream-to=refs/remotes/origin/main",
+                                "--",
+                                "bar1",
+                            ],
+                        ),
+                        "",
+                    ),
+                    (
+                        (
+                            [
+                                "git",
+                                "branch",
+                                "--set-upstream-to=refs/remotes/origin/main",
+                                "--",
+                                "bar2",
+                            ],
+                        ),
+                        "",
+                    ),
+                ],
+            )
+
+            self.assertEqual(0, git_cl.main(["archive"]))
+            self.assertEqual([], self.calls)
+            self.assertEqual(
+                mock_ask.call_args_list,
+                [
+                    mock.call("\nProceed with deletion (Y/n)? "),
+                    mock.call(
+                        "\nSet upstream of orphaned child branches to "
+                        "origin/main (Y/n)? "
+                    ),
+                ],
+            )
+            self.assertEqual(
+                mock_remove_merge_base.call_args_list,
+                [mock.call("bar1"), mock.call("bar2")],
+            )
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("git_common.remove_merge_base")
+    @mock.patch("gclient_utils.AskForData", side_effect=["y", "n"])
+    def test_archive_reparent_interactive_declined(
+        self, mock_ask, mock_remove_merge_base
+    ):
+        self._setUpArchiveCalls(
+            "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/foo\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/bar\0refs/heads/foo\0foo\0",
+            extra_calls=[
+                ((["git", "tag", "git-cl-archived-456-foo", "foo"],), ""),
+                ((["git", "branch", "-D", "foo"],), ""),
+            ],
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
+
+        self.assertEqual(0, git_cl.main(["archive"]))
+        self.assertEqual(mock_ask.call_count, 2)
+        mock_remove_merge_base.assert_not_called()
+        self.assertIn("Job's done!", sys.stdout.getvalue())
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("git_common.remove_merge_base")
+    @mock.patch("gclient_utils.AskForData", return_value="n")
+    def test_archive_reparent_deletion_aborted(
+        self, mock_ask, mock_remove_merge_base
+    ):
+        self._setUpArchiveCalls(
+            "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/foo\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/bar\0refs/heads/foo\0foo\0",
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
+
+        self.assertEqual(1, git_cl.main(["archive"]))
+        mock_ask.assert_called_once_with("\nProceed with deletion (Y/n)? ")
+        mock_remove_merge_base.assert_not_called()
+        self.assertIn("Aborted.", sys.stdout.getvalue())
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("git_common.root", return_value="origin/main")
+    @mock.patch("git_common.remove_merge_base")
+    @mock.patch("gclient_utils.AskForData")
+    def test_archive_reparent_force_bypasses_prompts(
+        self, mock_ask, mock_remove_merge_base, mock_root
+    ):
+        cases = [
+            (
+                "remote_ancestor",
+                "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/foo\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/bar\0refs/heads/foo\0foo\0",
+                0,
+                "refs/remotes/origin/main",
+            ),
+            (
+                "default_root_fallback",
+                "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/foo\0\0\0\n"
+                "refs/heads/bar\0refs/heads/foo\0foo\0",
+                1,
+                "origin/main",
+            ),
+        ]
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
+
+        for name, heads_output, expected_root_calls, target_ref in cases:
+            with self.subTest(case=name):
+                mock_ask.reset_mock()
+                mock_remove_merge_base.reset_mock()
+                mock_root.reset_mock()
+                self._setUpArchiveCalls(
+                    heads_output,
+                    extra_calls=[
+                        (
+                            (["git", "tag", "git-cl-archived-456-foo", "foo"],),
+                            "",
+                        ),
+                        ((["git", "branch", "-D", "foo"],), ""),
+                        (
+                            (
+                                [
+                                    "git",
+                                    "branch",
+                                    f"--set-upstream-to={target_ref}",
+                                    "--",
+                                    "bar",
+                                ],
+                            ),
+                            "",
+                        ),
+                    ],
+                )
+
+                self.assertEqual(0, git_cl.main(["archive", "-f"]))
+                self.assertEqual([], self.calls)
+                mock_ask.assert_not_called()
+                self.assertEqual(expected_root_calls, mock_root.call_count)
+                mock_remove_merge_base.assert_called_once_with("bar")
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("git_common.remove_merge_base")
+    @mock.patch("gclient_utils.AskForData")
+    def test_archive_reparent_dry_run_previews_orphans(
+        self, mock_ask, mock_remove_merge_base
+    ):
+        self._setUpArchiveCalls(
+            "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/foo\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/bar\0refs/heads/foo\0foo\0",
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
+
+        self.assertEqual(0, git_cl.main(["archive", "--dry-run"]))
+        mock_ask.assert_not_called()
+        mock_remove_merge_base.assert_not_called()
+        output = sys.stdout.getvalue()
+        self.assertIn("Child branches whose upstream will be deleted:", output)
+        self.assertIn("  bar (foo -> origin/main)", output)
+        self.assertIn("No changes were made (dry run).", output)
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("git_common.remove_merge_base")
+    @mock.patch("gclient_utils.AskForData")
+    def test_archive_reparent_partial_deletion_failure(
+        self, mock_ask, mock_remove_merge_base
+    ):
+        with self.subTest(case="independent_parents"):
+            mock_ask.reset_mock()
+            mock_remove_merge_base.reset_mock()
+            mock_ask.side_effect = ["y", "y"]
+            sys.stdout.seek(0)
+            sys.stdout.truncate(0)
+            self._setUpArchiveCalls(
+                "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/a\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/b\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/child_a\0refs/heads/a\0a\0\n"
+                "refs/heads/child_b\0refs/heads/b\0b\0",
+                extra_calls=[
+                    ((["git", "tag", "git-cl-archived-10-a", "a"],), ""),
+                    ((["git", "branch", "-D", "a"],), CERR1),
+                    ((["git", "tag", "-d", "git-cl-archived-10-a"],), ""),
+                    ((["git", "tag", "git-cl-archived-20-b", "b"],), ""),
+                    ((["git", "branch", "-D", "b"],), ""),
+                    (
+                        (
+                            [
+                                "git",
+                                "branch",
+                                "--set-upstream-to=refs/remotes/origin/main",
+                                "--",
+                                "child_b",
+                            ],
+                        ),
+                        "",
+                    ),
+                ],
+            )
+            self._patchArchiveStatuses(
+                [
+                    ("main", 1, "open"),
+                    ("a", 10, "closed"),
+                    ("b", 20, "closed"),
+                    ("child_a", 30, "open"),
+                    ("child_b", 40, "open"),
+                ]
+            )
+
+            self.assertEqual(0, git_cl.main(["archive"]))
+            self.assertEqual([], self.calls)
+            self.assertEqual(mock_ask.call_count, 2)
+            mock_remove_merge_base.assert_called_once_with("child_b")
+            output = sys.stdout.getvalue()
+            updated_section = output.split("Orphaned child branches:", 1)[1]
+            self.assertIn("  child_b (b -> origin/main)", updated_section)
+            self.assertNotIn("child_a", updated_section)
+
+        with self.subTest(case="multi_node_chain_target_switches_to_survivor"):
+            mock_ask.reset_mock()
+            mock_remove_merge_base.reset_mock()
+            mock_ask.side_effect = ["y", "y"]
+            sys.stdout.seek(0)
+            sys.stdout.truncate(0)
+            self._setUpArchiveCalls(
+                "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/a\0refs/remotes/origin/main\0origin/main\0\n"
+                "refs/heads/b\0refs/heads/a\0a\0\n"
+                "refs/heads/c\0refs/heads/b\0b\0",
+                extra_calls=[
+                    ((["git", "tag", "git-cl-archived-10-a", "a"],), ""),
+                    ((["git", "branch", "-D", "a"],), CERR1),
+                    ((["git", "tag", "-d", "git-cl-archived-10-a"],), ""),
+                    ((["git", "tag", "git-cl-archived-20-b", "b"],), ""),
+                    ((["git", "branch", "-D", "b"],), ""),
+                    (
+                        (
+                            [
+                                "git",
+                                "branch",
+                                "--set-upstream-to=refs/heads/a",
+                                "--",
+                                "c",
+                            ],
+                        ),
+                        "",
+                    ),
+                ],
+            )
+            self._patchArchiveStatuses(
+                [
+                    ("main", 1, "open"),
+                    ("a", 10, "closed"),
+                    ("b", 20, "closed"),
+                    ("c", 30, "open"),
+                ]
+            )
+
+            self.assertEqual(0, git_cl.main(["archive"]))
+            self.assertEqual([], self.calls)
+            self.assertEqual(
+                mock_ask.call_args_list,
+                [
+                    mock.call("\nProceed with deletion (Y/n)? "),
+                    mock.call(
+                        "\nSet upstream of orphaned child branch to a (Y/n)? "
+                    ),
+                ],
+            )
+            mock_remove_merge_base.assert_called_once_with("c")
+            output = sys.stdout.getvalue()
+            preview_section, updated_section = output.split(
+                "Orphaned child branches:", 1
+            )
+            self.assertIn("  c (b -> origin/main)", preview_section)
+            self.assertIn("  c (b -> a)", updated_section)
+            self.assertNotIn("c (b -> origin/main)", updated_section)
+            self.assertIn("Reparented c to track a (was b).", updated_section)
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("sys.stderr", new_callable=io.StringIO)
+    @mock.patch("git_common.remove_merge_base")
+    def test_archive_reparent_set_upstream_failure_continues(
+        self, mock_remove_merge_base, mock_stderr
+    ):
+        self._setUpArchiveCalls(
+            "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/foo\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/feat/child$1\0refs/heads/foo\0foo\0\n"
+            "refs/heads/feat/child2\0refs/heads/foo\0foo\0",
+            extra_calls=[
+                ((["git", "tag", "git-cl-archived-456-foo", "foo"],), ""),
+                ((["git", "branch", "-D", "foo"],), ""),
+                (
+                    (
+                        [
+                            "git",
+                            "branch",
+                            "--set-upstream-to=refs/remotes/origin/main",
+                            "--",
+                            "feat/child$1",
+                        ],
+                    ),
+                    CERR1,
+                ),
+                (
+                    (
+                        [
+                            "git",
+                            "branch",
+                            "--set-upstream-to=refs/remotes/origin/main",
+                            "--",
+                            "feat/child2",
+                        ],
+                    ),
+                    "",
+                ),
+            ],
+        )
+        self._patchArchiveStatuses(
+            [
+                ("main", 1, "open"),
+                ("foo", 456, "closed"),
+                ("feat/child$1", 701, "open"),
+                ("feat/child2", 702, "open"),
+            ]
+        )
+
+        self.assertEqual(1, git_cl.main(["archive", "-f"]))
+        self.assertEqual([], self.calls)
+        mock_remove_merge_base.assert_called_once_with("feat/child2")
+        self.assertIn(
+            "Reparented feat/child2 to track origin/main (was foo).",
+            sys.stdout.getvalue(),
+        )
+        self.assertNotIn("Job's done!", sys.stdout.getvalue())
+        stderr_output = mock_stderr.getvalue()
+        self.assertIn(
+            "Failed to reparent the following branches. "
+            "You can update them manually (replacing the target with an "
+            "existing upstream ref if needed) with:",
+            stderr_output,
+        )
+        self.assertIn(
+            "  git branch --set-upstream-to=refs/remotes/origin/main "
+            "-- 'feat/child$1'",
+            stderr_output,
+        )
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("git_common.remove_merge_base")
+    @mock.patch("gclient_utils.AskForData", side_effect=["y", "yes"])
+    def test_archive_reparent_mixed_targets_prompt(
+        self, mock_ask, mock_remove_merge_base
+    ):
+        self._setUpArchiveCalls(
+            "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/open_parent\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/closed1\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/closed2\0refs/heads/open_parent\0open_parent\0\n"
+            "refs/heads/child1\0refs/heads/closed1\0closed1\0\n"
+            "refs/heads/child2\0refs/heads/closed2\0closed2\0",
+            extra_calls=[
+                (
+                    (["git", "tag", "git-cl-archived-10-closed1", "closed1"],),
+                    "",
+                ),
+                ((["git", "branch", "-D", "closed1"],), ""),
+                (
+                    (["git", "tag", "git-cl-archived-20-closed2", "closed2"],),
+                    "",
+                ),
+                ((["git", "branch", "-D", "closed2"],), ""),
+                (
+                    (
+                        [
+                            "git",
+                            "branch",
+                            "--set-upstream-to=refs/remotes/origin/main",
+                            "--",
+                            "child1",
+                        ],
+                    ),
+                    "",
+                ),
+                (
+                    (
+                        [
+                            "git",
+                            "branch",
+                            "--set-upstream-to=refs/heads/open_parent",
+                            "--",
+                            "child2",
+                        ],
+                    ),
+                    "",
+                ),
+            ],
+        )
+        self._patchArchiveStatuses(
+            [
+                ("main", 1, "open"),
+                ("open_parent", 2, "open"),
+                ("closed1", 10, "closed"),
+                ("closed2", 20, "closed"),
+                ("child1", 30, "open"),
+                ("child2", 40, "open"),
+            ]
+        )
+
+        self.assertEqual(0, git_cl.main(["archive"]))
+        self.assertEqual(
+            mock_ask.call_args_list,
+            [
+                mock.call("\nProceed with deletion (Y/n)? "),
+                mock.call(
+                    "\nReparent orphaned child branches to the upstreams "
+                    "listed above (Y/n)? "
+                ),
+            ],
+        )
+        self.assertEqual(
+            mock_remove_merge_base.call_args_list,
+            [mock.call("child1"), mock.call("child2")],
+        )
+
+    def test_archive_find_orphaned_branches_self_reparent_guard(self):
+        cases = [
+            (
+                "default_upstream_bare_branch",
+                {
+                    "parent": git_cl._BranchUpstream(
+                        ref="",
+                        short_name="",
+                        is_gone=False,
+                    ),
+                    "child": git_cl._BranchUpstream(
+                        ref="refs/heads/parent",
+                        short_name="parent",
+                        is_gone=False,
+                    ),
+                },
+                "child",
+                [],
+                1,
+            ),
+            (
+                "default_upstream_full_heads_ref",
+                {
+                    "parent": git_cl._BranchUpstream(
+                        ref="",
+                        short_name="",
+                        is_gone=False,
+                    ),
+                    "child": git_cl._BranchUpstream(
+                        ref="refs/heads/parent",
+                        short_name="parent",
+                        is_gone=False,
+                    ),
+                },
+                "refs/heads/child",
+                [],
+                1,
+            ),
+            (
+                "default_upstream_remote_same_basename_allowed",
+                {
+                    "parent": git_cl._BranchUpstream(
+                        ref="",
+                        short_name="",
+                        is_gone=False,
+                    ),
+                    "child": git_cl._BranchUpstream(
+                        ref="refs/heads/parent",
+                        short_name="parent",
+                        is_gone=False,
+                    ),
+                },
+                "refs/remotes/origin/child",
+                [
+                    git_cl._OrphanedBranch(
+                        branch="child",
+                        old_parent="parent",
+                        new_parent="origin/child",
+                        new_parent_ref="refs/remotes/origin/child",
+                    ),
+                ],
+                1,
+            ),
+            (
+                "resolved_ancestor_not_omitted_when_default_matches_child",
+                {
+                    "main": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "parent": git_cl._BranchUpstream(
+                        ref="refs/remotes/origin/main",
+                        short_name="origin/main",
+                        is_gone=False,
+                    ),
+                    "child": git_cl._BranchUpstream(
+                        ref="refs/heads/parent",
+                        short_name="parent",
+                        is_gone=False,
+                    ),
+                },
+                "child",
+                [
+                    git_cl._OrphanedBranch(
+                        branch="child",
+                        old_parent="parent",
+                        new_parent="origin/main",
+                        new_parent_ref="refs/remotes/origin/main",
+                    ),
+                ],
+                0,
+            ),
+        ]
+
+        for (
+            name,
+            upstreams,
+            default_upstream,
+            expected,
+            expected_root_calls,
+        ) in cases:
+            with self.subTest(case=name):
+                get_root = mock.Mock(return_value=default_upstream)
+                actual = git_cl._FindOrphanedBranches(
+                    upstreams, {"parent"}, get_root
+                )
+                self.assertEqual(expected, actual)
+                self.assertEqual(expected_root_calls, get_root.call_count)
+
+    @mock.patch("sys.stderr", new_callable=io.StringIO)
+    @mock.patch("git_common.remove_merge_base")
+    def test_archive_reparent_skips_self_upstream(
+        self, mock_remove_merge_base, mock_stderr
+    ):
+        for target_ref in ("foo", "heads/foo", "refs/heads/foo"):
+            with self.subTest(target_ref=target_ref):
+                mock_remove_merge_base.reset_mock()
+                mock_stderr.seek(0)
+                mock_stderr.truncate(0)
+                self.calls = []
+                orphans = [
+                    git_cl._OrphanedBranch(
+                        branch="foo",
+                        old_parent="parent",
+                        new_parent="foo",
+                        new_parent_ref=target_ref,
+                    ),
+                ]
+                result = git_cl._ReparentOrphanedBranches(
+                    orphans, force=True, reprint_list=False
+                )
+                self.assertTrue(result)
+                self.assertEqual([], self.calls)
+                mock_remove_merge_base.assert_not_called()
+                self.assertIn(
+                    "Skipping foo: cannot set a branch as its own upstream.",
+                    mock_stderr.getvalue(),
+                )
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("git_common.remove_merge_base")
+    @mock.patch("gclient_utils.AskForData", side_effect=["y", EOFError])
+    def test_archive_reparent_eof_on_prompt(
+        self, mock_ask, mock_remove_merge_base
+    ):
+        self._setUpArchiveCalls(
+            "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/foo\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/bar\0refs/heads/foo\0foo\0",
+            extra_calls=[
+                ((["git", "tag", "git-cl-archived-456-foo", "foo"],), ""),
+                ((["git", "branch", "-D", "foo"],), ""),
+            ],
+        )
+        self._patchArchiveStatuses(
+            [("main", 1, "open"), ("foo", 456, "closed"), ("bar", 789, "open")]
+        )
+
+        self.assertEqual(0, git_cl.main(["archive"]))
+        self.assertEqual([], self.calls)
+        self.assertEqual(2, mock_ask.call_count)
+        mock_remove_merge_base.assert_not_called()
+        self.assertIn("Job's done!", sys.stdout.getvalue())
+
+    @unittest.skipIf(
+        gclient_utils.IsEnvCog(), "not supported in non-git environment"
+    )
+    @mock.patch("sys.stderr", new_callable=io.StringIO)
+    @mock.patch("git_common.remove_merge_base")
+    def test_archive_reparent_ambiguous_ref_and_recovery_command(
+        self, mock_remove_merge_base, mock_stderr
+    ):
+        self._setUpArchiveCalls(
+            "refs/heads/main\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/open_parent\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/closed1\0refs/remotes/origin/main\0origin/main\0\n"
+            "refs/heads/closed2\0refs/heads/open_parent\0open_parent\0\n"
+            "refs/heads/-child1\0refs/heads/closed1\0closed1\0\n"
+            "refs/heads/child2\0refs/heads/closed2\0closed2\0",
+            extra_calls=[
+                (
+                    (["git", "tag", "git-cl-archived-10-closed1", "closed1"],),
+                    "",
+                ),
+                ((["git", "branch", "-D", "closed1"],), ""),
+                (
+                    (["git", "tag", "git-cl-archived-20-closed2", "closed2"],),
+                    "",
+                ),
+                ((["git", "branch", "-D", "closed2"],), ""),
+                (
+                    (
+                        [
+                            "git",
+                            "branch",
+                            "--set-upstream-to=refs/remotes/origin/main",
+                            "--",
+                            "-child1",
+                        ],
+                    ),
+                    CERR1,
+                ),
+                (
+                    (
+                        [
+                            "git",
+                            "branch",
+                            "--set-upstream-to=refs/heads/open_parent",
+                            "--",
+                            "child2",
+                        ],
+                    ),
+                    CERR1,
+                ),
+            ],
+        )
+        self._patchArchiveStatuses(
+            [
+                ("main", 1, "open"),
+                ("open_parent", 2, "open"),
+                ("closed1", 10, "closed"),
+                ("closed2", 20, "closed"),
+                ("-child1", 30, "open"),
+                ("child2", 40, "open"),
+            ]
+        )
+
+        self.assertEqual(1, git_cl.main(["archive", "-f"]))
+        self.assertEqual([], self.calls)
+        mock_remove_merge_base.assert_not_called()
+        stderr_output = mock_stderr.getvalue()
+        self.assertIn(
+            "  git branch --set-upstream-to=refs/remotes/origin/main "
+            "-- -child1",
+            stderr_output,
+        )
+        self.assertIn(
+            "  git branch --set-upstream-to=refs/heads/open_parent -- child2",
+            stderr_output,
         )
 
     @unittest.skipIf(

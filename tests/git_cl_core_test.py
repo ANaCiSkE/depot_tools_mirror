@@ -177,6 +177,20 @@ class GitClCoreTest(unittest.TestCase):
             "/fake/root", "cl.upload-conversation-id"
         )
 
+    @mock.patch("subprocess2.communicate", return_value=((b"ok\n", b""), 0))
+    def testRunGitWithCodeUsesShellFalse(self, mock_communicate):
+        code, output = git_cl_core.RunGitWithCode(["status"])
+        self.assertEqual(0, code)
+        self.assertEqual("ok\n", output)
+        mock_communicate.assert_called_once_with(
+            ["git", "status"],
+            env=mock.ANY,
+            stdout=git_cl_core.subprocess2.PIPE,
+            stderr=sys.stderr,
+            cwd=None,
+            shell=False,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

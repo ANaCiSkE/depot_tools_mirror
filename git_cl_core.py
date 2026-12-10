@@ -83,6 +83,7 @@ def RunGitWithCode(args, suppress_stderr=False, cwd=None):
             stdout=subprocess2.PIPE,
             stderr=stderr,
             cwd=cwd,
+            shell=False,
         )
         return code, out.decode("utf-8", "replace")
     except subprocess2.CalledProcessError as e:

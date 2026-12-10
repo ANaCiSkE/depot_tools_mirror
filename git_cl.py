@@ -22,6 +22,7 @@ import multiprocessing
 import optparse
 import os
 import re
+import shlex
 import shutil
 import stat
 import sys
@@ -5175,6 +5176,204 @@ def GetArchiveTagForBranch(issue_num, branch_name, existing_tags, pattern):
             return to_check
 
 
+@dataclasses.dataclass(frozen=True)
+class _BranchUpstream:
+    """Upstream tracking metadata for a local branch from for-each-ref."""
+
+    ref: str
+    short_name: str
+    is_gone: bool
+
+
+@dataclasses.dataclass(frozen=True, order=True)
+class _OrphanedBranch:
+    """Surviving local branch whose upstream was deleted during archive."""
+
+    branch: str
+    old_parent: str
+    new_parent: str
+    new_parent_ref: str
+
+
+def _IsSelfUpstream(branch: str, upstream_ref: str) -> bool:
+    """Returns True if upstream_ref resolves to branch itself."""
+    return upstream_ref in (
+        branch,
+        f"heads/{branch}",
+        f"refs/heads/{branch}",
+    )
+
+
+def _FindOrphanedBranches(
+    branch_upstreams: Mapping[str, _BranchUpstream],
+    deleted_branches: set[str],
+    get_default_upstream: Callable[[], str],
+) -> list[_OrphanedBranch]:
+    """Returns sorted _OrphanedBranch entries for orphaned child branches.
+
+    Only considers surviving local branches whose direct upstream is a local
+    branch in deleted_branches. Walks up deleted ancestors to find the nearest
+    surviving local or remote-tracking branch, falling back lazily to
+    get_default_upstream().
+    """
+    default_upstream: Optional[str] = None
+    orphans: list[_OrphanedBranch] = []
+
+    for branch, upstream in branch_upstreams.items():
+        if branch in deleted_branches:
+            continue
+        if not upstream.ref.startswith("refs/heads/"):
+            continue
+        old_parent = upstream.ref.removeprefix("refs/heads/")
+        if old_parent not in deleted_branches:
+            continue
+
+        visited = {branch}
+        ancestor = old_parent
+        new_parent: Optional[str] = None
+        new_parent_ref: Optional[str] = None
+        while True:
+            visited.add(ancestor)
+            upstream_info = branch_upstreams.get(ancestor)
+            if upstream_info is None:
+                break
+            if not upstream_info.ref or upstream_info.is_gone:
+                break
+            if upstream_info.ref.startswith("refs/heads/"):
+                next_branch = upstream_info.ref.removeprefix("refs/heads/")
+                if next_branch in visited:
+                    break
+                if next_branch not in deleted_branches:
+                    if next_branch in branch_upstreams:
+                        new_parent = next_branch
+                        new_parent_ref = upstream_info.ref
+                    break
+                ancestor = next_branch
+            elif upstream_info.ref.startswith("refs/remotes/"):
+                new_parent = upstream_info.short_name or upstream_info.ref
+                new_parent_ref = upstream_info.ref
+                break
+            else:
+                break
+
+        if new_parent is None or new_parent_ref is None:
+            if default_upstream is None:
+                default_upstream = get_default_upstream()
+            if default_upstream.startswith("refs/heads/"):
+                new_parent = default_upstream.removeprefix("refs/heads/")
+            elif default_upstream.startswith("refs/remotes/"):
+                new_parent = default_upstream.removeprefix("refs/remotes/")
+            else:
+                new_parent = default_upstream
+            new_parent_ref = default_upstream
+
+        if _IsSelfUpstream(branch, new_parent_ref):
+            continue
+
+        orphans.append(
+            _OrphanedBranch(
+                branch=branch,
+                old_parent=old_parent,
+                new_parent=new_parent,
+                new_parent_ref=new_parent_ref,
+            )
+        )
+
+    return sorted(orphans)
+
+
+def _ReparentOrphanedBranches(
+    orphans: Sequence[_OrphanedBranch],
+    force: bool,
+    reprint_list: bool,
+) -> bool:
+    """Prompts and reparents orphaned child branches to their new upstreams.
+
+    Returns True if all reparenting succeeded or the user declined, False if
+    any git branch --set-upstream-to command failed.
+    """
+    if not orphans:
+        return True
+
+    if not force:
+        if reprint_list:
+            print("\nOrphaned child branches:\n")
+            for orphan in orphans:
+                print(
+                    f"  {orphan.branch} ({orphan.old_parent} -> "
+                    f"{orphan.new_parent})"
+                )
+
+        target_refs = {orphan.new_parent_ref for orphan in orphans}
+        if len(target_refs) == 1:
+            single_target = orphans[0].new_parent
+            noun = "branch" if len(orphans) == 1 else "branches"
+            prompt = (
+                f"\nSet upstream of orphaned child {noun} to "
+                f"{single_target} (Y/n)? "
+            )
+        else:
+            prompt = (
+                "\nReparent orphaned child branches to the upstreams "
+                "listed above (Y/n)? "
+            )
+        try:
+            answer = gclient_utils.AskForData(prompt).strip().lower()
+        except EOFError:
+            print()
+            return True
+        if answer not in ("y", "yes", ""):
+            return True
+
+    failed_reparents: list[_OrphanedBranch] = []
+    for orphan in orphans:
+        if _IsSelfUpstream(orphan.branch, orphan.new_parent_ref):
+            print(
+                f"Skipping {orphan.branch}: cannot set a branch as its own "
+                "upstream.",
+                file=sys.stderr,
+            )
+            continue
+        code, _ = RunGitWithCode(
+            [
+                "branch",
+                f"--set-upstream-to={orphan.new_parent_ref}",
+                "--",
+                orphan.branch,
+            ]
+        )
+        if code != 0:
+            failed_reparents.append(orphan)
+            continue
+        # Match CMDupstream: clear branch.<name>.base because git cl archive
+        # deletes both MERGED and ABANDONED CLs, so preserving a stale merge
+        # base could silently drop commits from an abandoned parent (or
+        # unfetched upstream) on rebase.
+        git_common.remove_merge_base(orphan.branch)
+        print(
+            f"Reparented {orphan.branch} to track {orphan.new_parent} "
+            f"(was {orphan.old_parent})."
+        )
+
+    if failed_reparents:
+        print(
+            "\nFailed to reparent the following branches. "
+            "You can update them manually (replacing the target with an "
+            "existing upstream ref if needed) with:",
+            file=sys.stderr,
+        )
+        for orphan in failed_reparents:
+            print(
+                "  git branch "
+                f"--set-upstream-to={shlex.quote(orphan.new_parent_ref)} "
+                f"-- {shlex.quote(orphan.branch)}",
+                file=sys.stderr,
+            )
+        return False
+
+    return True
+
+
 @metrics.collector.collect_metrics("git cl archive")
 def CMDarchive(parser, args):
     """Archives and deletes branches associated with closed changelists."""
@@ -5196,13 +5395,16 @@ def CMDarchive(parser, args):
         "-f",
         "--force",
         action="store_true",
-        help="Bypasses the confirmation prompt.",
+        help=(
+            "Bypasses confirmation prompts (including reparenting orphaned "
+            "child branches)."
+        ),
     )
     parser.add_option(
         "-d",
         "--dry-run",
         action="store_true",
-        help="Skip the branch tagging and removal steps.",
+        help="Skip the branch tagging, removal, and reparenting steps.",
     )
     parser.add_option(
         "-t",
@@ -5223,8 +5425,33 @@ def CMDarchive(parser, args):
     if args:
         parser.error("Unsupported args: %s" % " ".join(args))
 
-    branches = RunGit(["for-each-ref", "--format=%(refname)", "refs/heads"])
+    branches = RunGit(
+        [
+            "for-each-ref",
+            (
+                "--format=%(refname)%00%(upstream)%00"
+                "%(upstream:short)%00%(upstream:track,nobracket)"
+            ),
+            "refs/heads",
+        ]
+    )
     if not branches:
+        return 0
+
+    branch_refs: list[str] = []
+    branch_upstreams: dict[str, _BranchUpstream] = {}
+    for line in branches.splitlines():
+        if not line:
+            continue
+        refname, upstream_ref, upstream_short, track = line.split("\0", 3)
+        branch_refs.append(refname)
+        branch_name = refname.removeprefix("refs/heads/")
+        branch_upstreams[branch_name] = _BranchUpstream(
+            ref=upstream_ref,
+            short_name=upstream_short,
+            is_gone=track.startswith("gone"),
+        )
+    if not branch_refs:
         return 0
 
     tags = (
@@ -5236,7 +5463,7 @@ def CMDarchive(parser, args):
     tags = [t.split("/")[-1] for t in tags]
 
     print("Finding all branches associated with closed issues...")
-    changes = [Changelist(branchref=b) for b in branches.splitlines()]
+    changes = [Changelist(branchref=b) for b in branch_refs]
     alignment = max(5, max(len(c.GetBranch()) for c in changes))
     statuses = get_cl_statuses(
         changes, fine_grained=True, max_processes=options.maxjobs
@@ -5268,6 +5495,18 @@ def CMDarchive(parser, args):
         for next_item in proposal:
             print("%*s   %s" % (alignment, next_item[0], next_item[1]))
 
+    proposed_branches = {branch for branch, _ in proposal}
+    proposed_orphans = _FindOrphanedBranches(
+        branch_upstreams, proposed_branches, git_common.root
+    )
+    if proposed_orphans:
+        print("\nChild branches whose upstream will be deleted:\n")
+        for orphan in proposed_orphans:
+            print(
+                f"  {orphan.branch} ({orphan.old_parent} -> "
+                f"{orphan.new_parent})"
+            )
+
     # Quit now on precondition failure or if instructed by the user, either
     # via an interactive prompt or by command line flags.
     if options.dry_run:
@@ -5291,13 +5530,31 @@ def CMDarchive(parser, args):
             print("Aborted.")
             return 1
 
+    deleted_branches: set[str] = set()
     for branch, tagname in proposal:
         if not options.notags:
             RunGit(["tag", tagname, branch])
 
-        if RunGitWithCode(["branch", "-D", branch])[0] != 0:
+        code, _ = RunGitWithCode(["branch", "-D", branch])
+        if code == 0:
+            deleted_branches.add(branch)
+        elif not options.notags:
             # Clean up the tag if we failed to delete the branch.
             RunGit(["tag", "-d", tagname])
+
+    orphans = (
+        proposed_orphans
+        if deleted_branches == proposed_branches
+        else _FindOrphanedBranches(
+            branch_upstreams, deleted_branches, git_common.root
+        )
+    )
+    if not _ReparentOrphanedBranches(
+        orphans,
+        force=options.force,
+        reprint_list=(deleted_branches != proposed_branches),
+    ):
+        return 1
 
     print("\nJob's done!")
 
