@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from typing import List
 
 import gclient_utils
 
@@ -23,31 +24,32 @@ UPDATE_DEPOT_TOOLS = DEPOT_TOOLS_DIR / "update_depot_tools"
 REPO = DEPOT_TOOLS_DIR / "repo_launcher"
 
 
-def _UpdateDepotTools():
+def _UpdateDepotTools() -> int:
     """Help CrOS users keep their depot_tools checkouts up-to-date."""
     if os.getenv("DEPOT_TOOLS_UPDATE") == "0":
-        return
+        return 0
 
     # We don't update the copy that's part of the CrOS repo client checkout.
     path = DEPOT_TOOLS_DIR
     while path != path.parent:
         if (path / ".repo").is_dir() and (path / "chromite").is_dir():
-            return
+            return 0
         if (path / ".citc").is_dir():
-            return
+            return 0
         path = path.parent
 
     if UPDATE_DEPOT_TOOLS.exists():
-        subprocess.run([UPDATE_DEPOT_TOOLS], check=True)
-    else:
-        print(
-            f"warning: {UPDATE_DEPOT_TOOLS} does not exist; export "
-            "DEPOT_TOOLS_UPDATE=0 to disable.",
-            file=sys.stderr,
-        )
+        return subprocess.run([UPDATE_DEPOT_TOOLS], check=False).returncode
+
+    print(
+        f"warning: {UPDATE_DEPOT_TOOLS} does not exist; export "
+        "DEPOT_TOOLS_UPDATE=0 to disable.",
+        file=sys.stderr,
+    )
+    return 0
 
 
-def main(argv):
+def main(argv: List[str]) -> int:
     if gclient_utils.IsEnvCog():
         print(
             '"repo" is not supported in non-git environment.', file=sys.stderr
@@ -56,7 +58,9 @@ def main(argv):
     # This is a bit hacky, but should be "good enough".  If repo itself gains
     # support for sync hooks, we could switch to that.
     if argv and argv[0] == "sync":
-        _UpdateDepotTools()
+        ret = _UpdateDepotTools()
+        if ret:
+            return ret
 
     os.execv(sys.executable, [sys.executable, str(REPO)] + argv)
 
