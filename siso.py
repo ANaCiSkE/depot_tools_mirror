@@ -507,11 +507,6 @@ def main(
     env: Optional[dict[str, str]] = None,
     runner: Callable = caffeinate.call,
 ) -> int:
-    # Do not raise KeyboardInterrupt on SIGINT so as to give siso time to run
-    # cleanup tasks. Siso will be terminated immediately after the second
-    # Ctrl-C.
-    original_sigint_handler = signal.getsignal(signal.SIGINT)
-
     # To prevent issues with shared state, always work with a copy.
     env = (os.environ if env is None else env).copy()
 
@@ -519,15 +514,10 @@ def main(
 
     _fix_system_limits()
 
-    def _ignore(signum, frame):
-        try:
-            # Call the original signal handler.
-            original_sigint_handler(signum, frame)  # type: ignore
-        except KeyboardInterrupt:
-            # Do not reraise KeyboardInterrupt so as to not kill siso too early.
-            pass
-
-    signal.signal(signal.SIGINT, _ignore)
+    # Do not raise KeyboardInterrupt on SIGINT so as to give siso time to run
+    # cleanup tasks. Siso will be terminated immediately after the second
+    # Ctrl-C.
+    signal.signal(signal.SIGINT, lambda signum, frame: None)
 
     if sys.platform != "win32":
         signal.signal(signal.SIGTERM, lambda signum, frame: None)

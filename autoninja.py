@@ -29,7 +29,6 @@ import uuid
 import warnings
 from typing import Optional
 
-import android_build_server_helper
 import build_telemetry
 import gclient_paths
 import gclient_utils
@@ -306,10 +305,8 @@ def _main_inner(
         elif arg in ("-h", "--help"):
             print(_HELP_MESSAGE, file=sys.stderr)
 
-    is_android = False
     use_remoteexec = False
     use_siso = None
-    use_android_build_server = None
 
     # Attempt to auto-detect remote build acceleration. We support gn-based
     # builds, where we look for args.gn in the build tree, and cmake-based
@@ -335,12 +332,6 @@ def _main_inner(
             if k == "use_siso" and v == "false":
                 use_siso = False
                 continue
-            if k == "target_os" and v == '"android"':
-                is_android = True
-                continue
-            if k == "android_static_analysis" and v != '"build_server"':
-                use_android_build_server = False
-                continue
 
         if use_siso is None:
             use_siso = _get_use_siso_default(output_dir)
@@ -356,11 +347,6 @@ def _main_inner(
                     file=sys.stderr,
                 )
                 use_siso = False
-
-    # Use the server for target_os="android" (where it is relevant), unless it
-    # is disabled via GN arg.
-    if use_android_build_server is None and is_android:
-        use_android_build_server = True
 
     if use_remoteexec:
         if use_siso and project is None:
@@ -469,22 +455,17 @@ def _main_inner(
 
         # Build ID consistently used in other tools. e.g. Reclient, ninjalog.
         os.environ.setdefault("SISO_BUILD_ID", build_id)
-        with android_build_server_helper.build_server_context(
-            build_id,
-            output_dir,
-            use_android_build_server=use_android_build_server,
-        ):
 
-            def run_siso(args):
-                if summarize_build:
-                    # Print the command-line to reassure the user that the right
-                    # settings are being used.
-                    _print_cmd(args)
-                return siso.main(args, telemetry_cfg)
+        def run_siso(args):
+            if summarize_build:
+                # Print the command-line to reassure the user that the right
+                # settings are being used.
+                _print_cmd(args)
+            return siso.main(args, telemetry_cfg)
 
-            if use_remoteexec:
-                return run_siso(["siso", "ninja"] + input_args[1:])
-            return run_siso(["siso", "ninja", "--offline"] + input_args[1:])
+        if use_remoteexec:
+            return run_siso(["siso", "ninja"] + input_args[1:])
+        return run_siso(["siso", "ninja", "--offline"] + input_args[1:])
 
     if os.path.exists(siso_marker):
         print(
@@ -550,10 +531,7 @@ def _main_inner(
         # are being used.
         _print_cmd(ninja_args)
 
-    with android_build_server_helper.build_server_context(
-        build_id, output_dir, use_android_build_server=use_android_build_server
-    ):
-        return ninja.main(ninja_args)
+    return ninja.main(ninja_args)
 
 
 def _upload_ninjalog(args, exit_code, build_duration):

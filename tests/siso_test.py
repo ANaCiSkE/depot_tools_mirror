@@ -1914,6 +1914,40 @@ def test_ai_agent_env_multiple_vars(
     assert "Detected AI agent env (GEMINI_CLI, AI_AGENT)" in stdout
 
 
+def test_main_sigint_ignores_without_chaining(
+    siso_project_setup: None,
+    tmp_path: Path,
+    mocker: Any,
+) -> None:
+    _get_sisoenv_path(tmp_path).write_text("")
+    siso_bin_path = _get_siso_bin_path(tmp_path)
+    runner = mocker.Mock(return_value=0)
+    cfg = create_telemetry_cfg(tmp_path, mocker, enabled=False)
+    prior_handler = mocker.Mock()
+    original_sigint = siso.signal.signal(siso.signal.SIGINT, prior_handler)
+    original_sigterm = (
+        siso.signal.getsignal(siso.signal.SIGTERM)
+        if sys.platform != "win32"
+        else None
+    )
+    try:
+        rc = siso.main(
+            ["siso.py", "ninja", "-C", "out/Default"],
+            telemetry_cfg=cfg,
+            env={"SISO_PATH": str(siso_bin_path)},
+            runner=runner,
+        )
+        assert rc == 0
+        installed = siso.signal.getsignal(siso.signal.SIGINT)
+        assert callable(installed)
+        assert installed(siso.signal.SIGINT, None) is None
+        prior_handler.assert_not_called()
+    finally:
+        siso.signal.signal(siso.signal.SIGINT, original_sigint)
+        if original_sigterm is not None:
+            siso.signal.signal(siso.signal.SIGTERM, original_sigterm)
+
+
 # Stanza to have pytest be executed.
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__] + sys.argv[1:]))
