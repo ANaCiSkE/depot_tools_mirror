@@ -688,6 +688,10 @@ def main():
         # version of the toolchain has been used for the last time.
     os.utime(vc_dir, None)
 
+    # TODO(b/535371222): Support checkout-relative paths for in-checkout
+    # toolchains so virtual build paths and moved checkouts do not depend on
+    # physical roots. Keep external --toolchain-dir paths absolute, and update
+    # callers that expect absolute paths before changing these fields.
     data = {
         "path": abs_toolchain_target_dir,
         "version": vs_version,
