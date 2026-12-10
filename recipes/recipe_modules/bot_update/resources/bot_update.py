@@ -761,6 +761,53 @@ def is_broken_repo_dir(repo_dir):
   return not path.exists(os.path.join(repo_dir, ".git", "config"))
 
 
+# Upstream Git defaults checkout.workers to 1 (sequential), some system
+# gitconfigs (such as gLinux) cap it at 2, and checkout.workers=0 spawns one
+# worker per logical CPU uncapped (risking excessive process, packfile memory,
+# and I/O contention). Match gclient_scm.py's bounded caps (16 on POSIX, 8 on
+# Windows to limit git.exe CreateProcess and Defender overhead).
+DEFAULT_MAX_CHECKOUT_WORKERS = 16
+DEFAULT_WIN_MAX_CHECKOUT_WORKERS = 8
+_EXPLICIT_CHECKOUT_WORKER_SCOPES = frozenset(
+  ("global", "local", "worktree", "command")
+)
+
+
+def _get_available_cpus() -> int:
+  """Returns the number of CPUs available to this process."""
+  if hasattr(os, "sched_getaffinity"):
+    try:
+      return max(1, len(os.sched_getaffinity(0)))
+    except OSError:
+      pass
+  return max(1, os.cpu_count() or 1)
+
+
+def _get_checkout_workers() -> int:
+  """Returns a bounded checkout.workers value for git checkout."""
+  max_workers = (
+    DEFAULT_WIN_MAX_CHECKOUT_WORKERS
+    if sys.platform.startswith("win")
+    else DEFAULT_MAX_CHECKOUT_WORKERS
+  )
+  return min(max_workers, max(1, _get_available_cpus()))
+
+
+def _has_explicit_checkout_workers(cwd: str) -> bool:
+  """Returns whether checkout.workers is set outside system git config."""
+  try:
+    output = git(
+      "config", "--show-scope", "--get-all", "checkout.workers", cwd=cwd
+    )
+  except SubprocessFailed:
+    return False
+  for line in output.splitlines():
+    scope, _, _ = line.partition("\t")
+    if scope in _EXPLICIT_CHECKOUT_WORKER_SCOPES:
+      return True
+  return False
+
+
 def _maybe_break_locks(checkout_path, tries=3):
   """This removes all .lock files from this repo's .git directory.
 
@@ -926,10 +973,23 @@ def _git_checkout(
       if sys.platform.startswith("win"):
         _maybe_break_locks(sln_dir, tries=3)
 
+      checkout_args = []
+      if not _has_explicit_checkout_workers(sln_dir):
+        # Fall back to sequential checkout on retry in case parallelism
+        # contributed to the failure (e.g. file-locking, Defender, or OOM).
+        workers = _get_checkout_workers() if first_try else 1
+        checkout_args.extend(["-c", f"checkout.workers={workers}"])
       # Note that the '--' argument is needed to ensure that git treats
       # 'pin or branch' as revision or ref, and not as file/directory which
       # happens to have the exact same name.
-      git("checkout", "--force", pin or branch, "--", cwd=sln_dir)
+      git(
+        *checkout_args,
+        "checkout",
+        "--force",
+        pin or branch,
+        "--",
+        cwd=sln_dir,
+      )
       git("clean", "-dffx" if clean_ignored else "-dff", cwd=sln_dir)
       return
     except SubprocessFailed as e:

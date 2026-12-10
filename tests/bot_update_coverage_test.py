@@ -307,6 +307,135 @@ class BotUpdateUnittests(unittest.TestCase):
         setattr(os, "remove", old_os_remove)
         self.assertTrue(os.path.join(path, lockfile) in removed)
 
+    def _checkout_calls(self):
+        return [
+            args
+            for args, _ in self.call.records
+            if "checkout" in args and "--force" in args
+        ]
+
+    def _assert_checkout_workers(self, scaling, expected_flag):
+        for cpus, expected in scaling:
+            with mock.patch.object(
+                bot_update, "_get_available_cpus", return_value=cpus
+            ):
+                self.assertEqual(bot_update._get_checkout_workers(), expected)
+        with mock.patch.object(
+            bot_update, "_get_available_cpus", return_value=28
+        ):
+            bot_update.ensure_checkout(**self.params)
+        calls = self._checkout_calls()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][:4], ("git", "-c", expected_flag, "checkout"))
+
+    def testGitCheckoutWorkers(self):
+        self._assert_checkout_workers(
+            [(28, 16), (16, 16), (4, 4), (1, 1)],
+            "checkout.workers=16",
+        )
+
+    def testGitCheckoutWorkersWindows(self):
+        self.overrideSetupForWindows()
+        self._assert_checkout_workers(
+            [(28, 8), (8, 8), (4, 4), (1, 1)],
+            "checkout.workers=8",
+        )
+
+    def testGetAvailableCpusUsesAffinity(self):
+        with (
+            mock.patch(
+                "os.sched_getaffinity", create=True, return_value={0, 1, 2, 3}
+            ),
+            mock.patch("os.cpu_count", return_value=32),
+        ):
+            self.assertEqual(bot_update._get_available_cpus(), 4)
+
+    def testGetAvailableCpusFallsBackOnAffinityError(self):
+        with mock.patch(
+            "os.sched_getaffinity",
+            create=True,
+            side_effect=OSError("unsupported"),
+        ):
+            for cpu_count, expected in [(12, 12), (None, 1)]:
+                with (
+                    self.subTest(cpu_count=cpu_count),
+                    mock.patch("os.cpu_count", return_value=cpu_count),
+                ):
+                    self.assertEqual(bot_update._get_available_cpus(), expected)
+
+    def testGitCheckoutWorkersConfigScopes(self):
+        config_cmd = (
+            "git",
+            "config",
+            "--show-scope",
+            "--get-all",
+            "checkout.workers",
+        )
+        default_prefix = ("git", "-c", "checkout.workers=16", "checkout")
+        config_cases = [
+            ("system\t2\n", default_prefix),
+            *(
+                (f"system\t2\n{scope}\t1\n", ("git", "checkout"))
+                for scope in ("global", "local", "worktree", "command")
+            ),
+        ]
+        with mock.patch.object(
+            bot_update, "_get_available_cpus", return_value=16
+        ):
+            for config_output, expected_prefix in config_cases:
+                with self.subTest(config_output=config_output):
+                    self.call.records.clear()
+                    self.call.expect(config_cmd).returns(config_output)
+                    bot_update.ensure_checkout(**self.params)
+                    calls = self._checkout_calls()
+                    self.assertEqual(
+                        calls[0][: len(expected_prefix)], expected_prefix
+                    )
+
+    def testGitCheckoutWorkersConfigError(self):
+        config_cmd = (
+            "git",
+            "config",
+            "--show-scope",
+            "--get-all",
+            "checkout.workers",
+        )
+
+        def fail(*_args, **_kwargs):
+            raise bot_update.SubprocessFailed("failed", 1, "")
+
+        self.call.expect(config_cmd).returns(fail)
+        with mock.patch.object(
+            bot_update, "_get_available_cpus", return_value=16
+        ):
+            bot_update.ensure_checkout(**self.params)
+        calls = self._checkout_calls()
+        self.assertEqual(
+            calls[0][:4], ("git", "-c", "checkout.workers=16", "checkout")
+        )
+
+    def testGitCheckoutWorkersRetryFallback(self):
+        default_prefix = ("git", "-c", "checkout.workers=16", "checkout")
+
+        def fail(*_args, **_kwargs):
+            raise bot_update.SubprocessFailed("failed", 1, "")
+
+        self.call.expect(default_prefix).returns(fail)
+        with (
+            mock.patch.object(
+                bot_update, "_get_available_cpus", return_value=16
+            ),
+            mock.patch.object(bot_update, "remove"),
+        ):
+            bot_update.ensure_checkout(**self.params)
+        self.assertEqual(
+            [c[:4] for c in self._checkout_calls()],
+            [
+                default_prefix,
+                ("git", "-c", "checkout.workers=1", "checkout"),
+            ],
+        )
+
     def testGitSyncCorruptionWipesCache(self):
         call_count = [0]
 
