@@ -156,6 +156,7 @@ class GclientGitCheckout(GclientCheckout, GitCheckout):
             sync_cmd.append("--no-history")
         if self.spec.get("with_branch_heads", False):
             sync_cmd.append("--with_branch_heads")
+        sync_cmd.extend(["--verbose"] * self.options.verbose)
         self.run_gclient(*sync_cmd)
 
         # Configure git.
@@ -259,6 +260,15 @@ def handle_args(argv):
             " default. Use --no-caffeinate to disable. No effect on other"
             " platforms."
         ),
+    )
+
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="count",
+        default=0,
+        help="Produces additional output for diagnostics. Can be used up to "
+        "three times for more logging info.",
     )
 
     parser.add_argument(

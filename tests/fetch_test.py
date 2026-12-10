@@ -54,6 +54,7 @@ class TestUtilityFunctions(unittest.TestCase):
                 config="foo",
                 protocol_override=None,
                 caffeinate=True,
+                verbose=0,
                 props=[],
             ),
             response,
@@ -68,6 +69,8 @@ class TestUtilityFunctions(unittest.TestCase):
                 "--no-history",
                 "--git-cache",
                 "--force",
+                "--verbose",
+                "--verbose",
                 "--protocol-override",
                 "sso",
                 "foo",
@@ -85,6 +88,7 @@ class TestUtilityFunctions(unittest.TestCase):
                 config="foo",
                 protocol_override="sso",
                 caffeinate=True,
+                verbose=2,
                 props=["--some-param=1", "--bar=2"],
             ),
             response,
@@ -99,6 +103,7 @@ class TestUtilityFunctions(unittest.TestCase):
                 "--nohistory",
                 "--force",
                 "--no-caffeinate",
+                "-vvv",
                 "-p",
                 "sso",
                 "foo",
@@ -116,10 +121,25 @@ class TestUtilityFunctions(unittest.TestCase):
                 config="foo",
                 protocol_override="sso",
                 caffeinate=False,
+                verbose=3,
                 props=["--some-param=1", "--bar=2"],
             ),
             response,
         )
+
+        response = fetch.handle_args(
+            ["fetch", "-v", "chromium", "--some-param=1", "--bar=2"]
+        )
+        self.assertEqual(1, response.verbose)
+        self.assertEqual("chromium", response.config)
+        self.assertEqual(["--some-param=1", "--bar=2"], response.props)
+
+    def test_handle_args_verbose_after_config_is_rejected(self):
+        with mock.patch("sys.stdout", new_callable=StringIO) as stdout:
+            with self.assertRaises(SystemExit) as error:
+                fetch.handle_args(["fetch", "chromium", "-v"])
+        self.assertEqual(1, error.exception.code)
+        self.assertIn("Error: Got bad arguments ['-v']", stdout.getvalue())
 
     @mock.patch("os.path.exists", return_value=False)
     @mock.patch("sys.stdout", StringIO())
@@ -298,7 +318,7 @@ class TestGclientGitCheckout(unittest.TestCase):
         self.run_git = mock.patch("fetch.GitCheckout.run_git").start()
 
         self.opts = argparse.Namespace(
-            dry_run=False, nohooks=True, nohistory=False
+            dry_run=False, nohooks=True, nohistory=False, verbose=0
         )
         specs = {
             "solutions": [{"foo": "bar", "baz": 1}, {"foo": False}],
@@ -330,6 +350,32 @@ class TestGclientGitCheckout(unittest.TestCase):
         args = self.run_gclient.call_args_list[0][0]
         self.assertEqual("config", args[0])
         self.assertIn("foo", args[2])
+
+    def test_init_verbose(self):
+        for verbosity in (0, 1, 2, 3):
+            with self.subTest(verbosity=verbosity):
+                self.run_gclient.reset_mock()
+                self.checkout.options.verbose = verbosity
+                self.checkout.init()
+                sync_calls = [
+                    c.args
+                    for c in self.run_gclient.call_args_list
+                    if c.args[:1] == ("sync",)
+                ]
+                self.assertEqual(
+                    1,
+                    len(sync_calls),
+                    f"Expected one sync call, got: {sync_calls}",
+                )
+                self.assertEqual(verbosity, sync_calls[0].count("--verbose"))
+
+    def test_init_rejects_none_verbosity(self):
+        self.checkout.options.verbose = None
+        with self.assertRaises(TypeError):
+            self.checkout.init()
+        self.assertEqual(
+            ["config"], [c.args[0] for c in self.run_gclient.call_args_list]
+        )
 
     def test_init_on_abfs_skips_tag_fetch_config(self):
         checkout = fetch.GclientAbfsCheckout(self.opts, self.specs, "/root")
