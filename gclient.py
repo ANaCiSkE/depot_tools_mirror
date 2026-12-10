@@ -490,6 +490,10 @@ class Dependency(gclient_utils.WorkItem, DependencySettings):
 
         # Calculates properties:
         self._dependencies = []
+        # Populated on the root by add_dependency(); maps name + "/" and
+        # lowercased claimed_dir to processed deps. See requirements.
+        self._deps_by_name_prefix: dict[str, list[Dependency]] = {}
+        self._deps_by_claimed_dir: dict[str, list[Dependency]] = {}
         self._vars = {}
 
         # A cache of the files affected by the current operation, necessary for
@@ -748,21 +752,28 @@ class Dependency(gclient_utils.WorkItem, DependencySettings):
             # solutions, as all other dependencies wait for them, see above.
             root = self.root
             is_solution = self.parent is root
-            requirements |= set(
-                obj.name
-                for obj in root.subtree(False)
-                if (
-                    obj is not self
-                    and obj.name
-                    and (not is_solution or obj.parent is root)
-                    and obj._path_is_used
-                    and (
-                        self.name.startswith(posixpath.join(obj.name, ""))
-                        # Like _IsInsideDir(), which is slower here.
-                        or obj.claimed_dir.lower() in self._containing_dirs
+            with self.lock:
+                containers = [
+                    # Every prefix of the name that ends with a slash.
+                    root._deps_by_name_prefix.get(self.name[: i + 1], ())
+                    for i, char in enumerate(self.name)
+                    if char == "/"
+                ]
+                # Like _IsInsideDir(), which is slower here.
+                containers += [
+                    root._deps_by_claimed_dir.get(d, ())
+                    for d in self._containing_dirs
+                ]
+                requirements.update(
+                    obj.name
+                    for objs in containers
+                    for obj in objs
+                    if (
+                        obj is not self
+                        and (not is_solution or obj.parent is root)
+                        and obj._path_is_used
                     )
                 )
-            )
         requirements = tuple(sorted(requirements))
         logging.info(
             "Dependency(%s).requirements = %s" % (self.name, requirements)
@@ -1997,6 +2008,16 @@ class Dependency(gclient_utils.WorkItem, DependencySettings):
     @gclient_utils.lockedmethod
     def add_dependency(self, new_dep):
         self._dependencies.append(new_dep)
+        # All dependencies share one lock, see gclient_utils.WorkItem, so this
+        # doesn't race with additions elsewhere in the tree.
+        if new_dep.name and new_dep.should_process:
+            root = self.root
+            root._deps_by_name_prefix.setdefault(
+                posixpath.join(new_dep.name, ""), []
+            ).append(new_dep)
+            root._deps_by_claimed_dir.setdefault(
+                new_dep.claimed_dir.lower(), []
+            ).append(new_dep)
 
     @gclient_utils.lockedmethod
     def _mark_as_parsed(self, new_hooks):

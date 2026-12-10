@@ -13,6 +13,7 @@ import json
 import logging
 import ntpath
 import os
+import posixpath
 import queue
 import shutil
 import subprocess
@@ -4788,6 +4789,94 @@ class RootConfinementTest(trial_dir.TestCase):
         ):
             dep.run({}, command, [], mock.MagicMock(), options, {}, {}, {})
         check_mock.assert_not_called()
+
+    def test_requirements_match_full_tree_scan(self) -> None:
+        solutions = [
+            {"name": "src", "url": "https://example.com/src.git"},
+            {"name": "src/foo/sub", "url": "https://example.com/sub.git"},
+            {"name": "other", "url": "https://example.com/other.git"},
+        ]
+        self.client.SetConfig(f"solutions = {solutions!r}")
+        src = self.client.dependencies[0]
+        deps = {
+            "src/foo": _deps_entry("git"),
+            "src/foo/": _deps_entry("cipd"),
+            "src/foo/bar": _deps_entry("git"),
+            "src/./foo/bar/baz": _deps_entry("cipd"),
+            "src//foo/qux": _deps_entry("git"),
+            "src\\foo\\win": _deps_entry("cipd"),
+            "src/FOO/case": _deps_entry("git"),
+            "src/foo. /dots": _deps_entry("cipd"),
+            "src/foobar": _deps_entry("git"),
+            "src/foobar/dep": _deps_entry("gcs"),
+            "other/dep": _deps_entry("gcs"),
+        }
+        paths = list(deps)
+        # Their paths aren't used, so nothing waits for them.
+        deps["src/foo/bar/unused"] = None
+        deps["src/unused"] = None
+        self._write_deps("src", f"deps = {deps!r}\nrecursedeps = ['src/foo']\n")
+        src.ParseDepsFile()
+        (foo,) = [d for d in src.dependencies if d.deps_key == "src/foo"]
+        self._write_deps(
+            "src/foo",
+            f"deps = {{'src/foo/bar/nested': {_deps_entry('git')!r}}}\n",
+        )
+        foo.ParseDepsFile()
+
+        def scan_tree(dep: gclient.Dependency) -> set[str]:
+            root = dep.root
+            is_solution = dep.parent is root
+            return {
+                obj.name
+                for obj in root.subtree(False)
+                if obj is not dep
+                and obj.name
+                and (not is_solution or obj.parent is root)
+                and obj._path_is_used
+                and (
+                    dep.name.startswith(posixpath.join(obj.name, ""))
+                    or gclient._IsInsideDir(dep.claimed_dir, obj.claimed_dir)
+                )
+            }
+
+        tree = list(self.client.subtree(False))
+        self.assertGreater(len(tree), len(paths))
+        waits_for_container = 0
+        for dep in tree:
+            expected = scan_tree(dep) if dep._path_is_used else set()
+            waits_for_container += bool(expected)
+            # The other requirements are the parent and, for the dependencies
+            # of solutions, all solutions.
+            others = {dep.parent.name} if dep.parent.name else set()
+            if dep.parent.parent is self.client:
+                others.update(s.name for s in self.client.dependencies)
+            self.assertEqual(expected | others, set(dep.requirements), dep.name)
+        self.assertGreater(waits_for_container, len(paths) // 2)
+
+    def test_requirements_include_deps_added_later(self) -> None:
+        # The index that requirements uses must not go stale.
+        solution = self._set_solution()
+        self._write_deps(
+            "src",
+            f"deps = {{'src/a/b/dep': {_deps_entry('git')!r}, "
+            f"'src/a': {_deps_entry('git')!r}}}\n"
+            "recursedeps = ['src/a']\n",
+        )
+        solution.ParseDepsFile()
+        by_key = {d.deps_key: d for d in solution.dependencies}
+        dep = by_key["src/a/b/dep"]
+        self.assertEqual(("src", "src/a"), dep.requirements)
+        self._write_deps(
+            "src/a",
+            f"deps = {{'src/a/b': {_deps_entry('git')!r}, "
+            f"'src/A/B/': {_deps_entry('cipd')!r}}}\n",
+        )
+        by_key["src/a"].ParseDepsFile()
+        self.assertEqual(
+            ["src", "src/A/B/:some/package", "src/a", "src/a/b"],
+            sorted(dep.requirements),
+        )
 
     def test_unused_dep_with_parent_dir_doesnt_deadlock(self) -> None:
         # 'src/foo/..' is exempt from the path checks, see __init__(), and
