@@ -286,6 +286,42 @@ class PresubmitUnittest(PresubmitTestsBase):
             ],
         )
 
+    def testListRelevantPresubmitFilesSkipsIsFileForNonPresubmit(self):
+        files = [
+            "blat.cc",
+        ]
+
+        os.path.isfile.side_effect = lambda f: f.endswith("PRESUBMIT.py")
+        os.listdir.return_value = [
+            "blat.cc",
+            "README.md",
+            "PRESUBMIT.pyc",
+            "PRESUBMIT_test.py",
+            "PRESUBMIT_test_mocks.py",
+            "PRESUBMIT.py",
+            "PRESUBMIT_dir.py",
+        ]
+
+        presubmit_files = presubmit.ListRelevantPresubmitFiles(
+            files, self.fake_root_dir
+        )
+        self.assertEqual(
+            presubmit_files,
+            [
+                os.path.join(self.fake_root_dir, "PRESUBMIT.py"),
+            ],
+        )
+        self.assertEqual(
+            os.path.isfile.call_args_list,
+            [
+                mock.call(
+                    os.path.join(self.fake_root_dir, self._INHERIT_SETTINGS)
+                ),
+                mock.call(os.path.join(self.fake_root_dir, "PRESUBMIT.py")),
+                mock.call(os.path.join(self.fake_root_dir, "PRESUBMIT_dir.py")),
+            ],
+        )
+
     def testListRelevantPresubmitFilesInheritSettings(self):
         sys_root_dir = self._OS_SEP
         root_dir = os.path.join(sys_root_dir, "foo", "bar")

@@ -1701,13 +1701,14 @@ def ListRelevantPresubmitFiles(files, root):
     for directory in sorted(list(candidates)):
         try:
             for f in os.listdir(directory):
-                p = os.path.join(directory, f)
                 if (
-                    os.path.isfile(p)
-                    and re.match(r"PRESUBMIT.*\.py$", f)
+                    f.startswith("PRESUBMIT")
+                    and f.endswith(".py")
                     and not f.startswith("PRESUBMIT_test")
                 ):
-                    results.append(p)
+                    p = os.path.join(directory, f)
+                    if os.path.isfile(p):
+                        results.append(p)
         except OSError:
             pass
 
