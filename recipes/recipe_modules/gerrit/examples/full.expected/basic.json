@@ -816,6 +816,37 @@
     "cmd": [
       "vpython3",
       "RECIPE_REPO[depot_tools]/gerrit_client.py",
+      "rawapi",
+      "--host",
+      "https://chromium-review.googlesource.com",
+      "--path",
+      "changes/123/revisions/2/files/",
+      "--json_file",
+      "/path/to/tmp/json",
+      "--verbose"
+    ],
+    "env": {
+      "PATH": "<PATH>:RECIPE_REPO[depot_tools]"
+    },
+    "infra_step": true,
+    "name": "gerrit get revision files",
+    "~followup_annotations": [
+      "@@@STEP_LOG_LINE@json.output@{@@@",
+      "@@@STEP_LOG_LINE@json.output@  \"/COMMIT_MSG\": {@@@",
+      "@@@STEP_LOG_LINE@json.output@    \"lines_inserted\": 5,@@@",
+      "@@@STEP_LOG_LINE@json.output@    \"status\": \"A\"@@@",
+      "@@@STEP_LOG_LINE@json.output@  },@@@",
+      "@@@STEP_LOG_LINE@json.output@  \"path/to/file.txt\": {@@@",
+      "@@@STEP_LOG_LINE@json.output@    \"lines_inserted\": 1@@@",
+      "@@@STEP_LOG_LINE@json.output@  }@@@",
+      "@@@STEP_LOG_LINE@json.output@}@@@",
+      "@@@STEP_LOG_END@json.output@@@"
+    ]
+  },
+  {
+    "cmd": [
+      "vpython3",
+      "RECIPE_REPO[depot_tools]/gerrit_client.py",
       "content",
       "--host",
       "https://chromium-review.googlesource.com",

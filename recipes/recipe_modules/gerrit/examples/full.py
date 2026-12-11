@@ -108,6 +108,11 @@ def RunSteps(api):
   api.gerrit.abandon_change(host, 123, "bad roll", verbose=True)
   api.gerrit.restore_change(host, 123, "nevermind", verbose=True)
 
+  revision_files = api.gerrit.get_revision_files(
+    host, change="123", revision="2", verbose=True
+  )
+  assert revision_files == {"path/to/file.txt": {"lines_inserted": 1}}
+
   api.gerrit.get_file_content(
     host, change="123", path="path/to/file.txt", verbose=True
   )

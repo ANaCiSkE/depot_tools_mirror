@@ -1201,6 +1201,33 @@ class GerritUtilTest(unittest.TestCase):
             "http_requests", "http_metrics"
         )
 
+    @mock.patch("gerrit_util.CreateHttpConn")
+    def testGetFileContents_200And204(self, mock_create_conn):
+        conn = mock.Mock(req_params={"uri": "uri", "method": "GET"})
+        mock_create_conn.return_value = conn
+
+        conn.request.return_value = (mock.Mock(status=200), b"aGVsbG8=")
+        self.assertEqual(
+            b"hello",
+            gerrit_util.GetFileContents(
+                "host", "123", "dir/file.cc", revision="2"
+            ),
+        )
+        mock_create_conn.assert_called_with(
+            "host",
+            "changes/123/revisions/2/files/dir%2Ffile.cc/content",
+            reqtype="GET",
+        )
+
+        # Gerrit returns 204 No Content for empty files.
+        conn.request.return_value = (mock.Mock(status=204), b"")
+        self.assertEqual(
+            b"",
+            gerrit_util.GetFileContents(
+                "host", "123", "dir/empty.cc", revision="2"
+            ),
+        )
+
     def testReadHttpResponse_AuthenticationIssue(self):
         for status in (302, 401, 403):
             response = mock.Mock(status=status)

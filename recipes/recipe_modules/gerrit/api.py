@@ -369,6 +369,45 @@ class GerritApi(recipe_api.RecipeApi):
       step_test_data=step_test_data,
     ).stdout
 
+  def get_revision_files(
+    self,
+    host,
+    change,
+    revision="current",
+    step_test_data=None,
+    verbose=False,
+    **kwargs,
+  ):
+    """Returns the files modified in a given revision of a change.
+
+    Magic Gerrit entries (such as '/COMMIT_MSG' and '/MERGE_LIST') are omitted.
+
+    Args:
+      host: URL of Gerrit host to query.
+      change: The change number.
+      revision: The patchset number or revision ID (default 'current').
+      step_test_data: Optional mock test data.
+      verbose: Whether to enable verbose logging.
+
+    Returns:
+      A dict mapping file path to Gerrit FileInfo dict, as documented here:
+          https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html#list-files
+    """
+    step_test_data = step_test_data or (
+      lambda: self.test_api.get_revision_files_response_data()
+    )
+    kwargs.setdefault("name", "get revision files")
+    files = self.call_raw_api(
+      host,
+      f"changes/{change}/revisions/{revision}/files/",
+      step_test_data=step_test_data,
+      verbose=verbose,
+      **kwargs,
+    )
+    return {
+      path: info for path, info in files.items() if not path.startswith("/")
+    }
+
   def get_related_changes(
     self, host, change, revision="current", step_test_data=None, verbose=False
   ):

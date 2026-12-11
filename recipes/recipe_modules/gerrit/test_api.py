@@ -10,6 +10,15 @@ class GerritTestApi(recipe_test_api.RecipeTestApi):
     """Returns a StepTestData object for get_file_content()."""
     return self.m.raw_io.stream_output_text(content)
 
+  def get_revision_files_response_data(self, files=None):
+    """Returns a StepTestData object for get_revision_files()."""
+    if files is None:
+      files = {
+        "/COMMIT_MSG": {"status": "A", "lines_inserted": 5},
+        "path/to/file.txt": {"lines_inserted": 1},
+      }
+    return self._make_gerrit_response_json(files)
+
   @staticmethod
   def gerrit_change_data(change_number=91827, patchset=1, **kwargs):
     # Exemplary change. Note: This contains only a subset of the key/value pairs

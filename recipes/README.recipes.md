@@ -304,9 +304,9 @@ Module for interact with Gerrit endpoints
 
 Wrapper for easy calling of gerrit_utils steps.
 
-&mdash; **def [abandon\_change](/recipes/recipe_modules/gerrit/api.py#414)(self, host, change, message=None, name=None, step_test_data=None, verbose=False):**
+&mdash; **def [abandon\_change](/recipes/recipe_modules/gerrit/api.py#453)(self, host, change, message=None, name=None, step_test_data=None, verbose=False):**
 
-&mdash; **def [add\_message](/recipes/recipe_modules/gerrit/api.py#510)(self, host: str, change: int, message: str, revision: (str | int)='current', automatic_attention_set_update: Optional[bool]=None, step_name: str=None, step_test_data: (Callable[([], StepTestData)] | None)=None, verbose: bool=False):**
+&mdash; **def [add\_message](/recipes/recipe_modules/gerrit/api.py#549)(self, host: str, change: int, message: str, revision: (str | int)='current', automatic_attention_set_update: Optional[bool]=None, step_name: str=None, step_test_data: (Callable[([], StepTestData)] | None)=None, verbose: bool=False):**
 
 Add a message to a change at given revision.
 
@@ -401,7 +401,7 @@ Gets a branch from given project and commit
 Returns:
   The revision of the branch
 
-&mdash; **def [get\_related\_changes](/recipes/recipe_modules/gerrit/api.py#372)(self, host, change, revision='current', step_test_data=None, verbose=False):**
+&mdash; **def [get\_related\_changes](/recipes/recipe_modules/gerrit/api.py#411)(self, host, change, revision='current', step_test_data=None, verbose=False):**
 
 Queries related changes for a given host, change, and revision.
 
@@ -421,6 +421,23 @@ Returns:
   A related changes dictionary as documented here:
       https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html#related-changes-info
 
+&mdash; **def [get\_revision\_files](/recipes/recipe_modules/gerrit/api.py#372)(self, host, change, revision='current', step_test_data=None, verbose=False, \*\*kwargs):**
+
+Returns the files modified in a given revision of a change.
+
+Magic Gerrit entries (such as '/COMMIT_MSG' and '/MERGE_LIST') are omitted.
+
+Args:
+  host: URL of Gerrit host to query.
+  change: The change number.
+  revision: The patchset number or revision ID (default 'current').
+  step_test_data: Optional mock test data.
+  verbose: Whether to enable verbose logging.
+
+Returns:
+  A dict mapping file path to Gerrit FileInfo dict, as documented here:
+      https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html#list-files
+
 &mdash; **def [get\_revision\_info](/recipes/recipe_modules/gerrit/api.py#186)(self, host, change, patchset, timeout=None, step_test_data=None, verbose=True):**
 
 Returns the info for a given patchset of a given change.
@@ -435,13 +452,13 @@ Returns:
   A dict for the target revision as documented here:
       https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html#list-changes
 
-&mdash; **def [move\_changes](/recipes/recipe_modules/gerrit/api.py#567)(self, host, project, from_branch, to_branch, step_test_data=None, verbose=False):**
+&mdash; **def [move\_changes](/recipes/recipe_modules/gerrit/api.py#606)(self, host, project, from_branch, to_branch, step_test_data=None, verbose=False):**
 
-&mdash; **def [restore\_change](/recipes/recipe_modules/gerrit/api.py#447)(self, host, change, message=None, name=None, step_test_data=None, verbose=False):**
+&mdash; **def [restore\_change](/recipes/recipe_modules/gerrit/api.py#486)(self, host, change, message=None, name=None, step_test_data=None, verbose=False):**
 
-&mdash; **def [set\_change\_label](/recipes/recipe_modules/gerrit/api.py#480)(self, host, change, label_name, label_value, name=None, step_test_data=None, verbose=False):**
+&mdash; **def [set\_change\_label](/recipes/recipe_modules/gerrit/api.py#519)(self, host, change, label_name, label_value, name=None, step_test_data=None, verbose=False):**
 
-&mdash; **def [update\_files](/recipes/recipe_modules/gerrit/api.py#605)(self, host, project, branch, new_contents_by_file_path, commit_msg, params=frozenset(['status=NEW']), cc_list=frozenset([]), submit=False, submit_later=False, step_test_data_create_change=None, step_test_data_submit_change=None, verbose=False):**
+&mdash; **def [update\_files](/recipes/recipe_modules/gerrit/api.py#644)(self, host, project, branch, new_contents_by_file_path, commit_msg, params=frozenset(['status=NEW']), cc_list=frozenset([]), submit=False, submit_later=False, step_test_data_create_change=None, step_test_data_submit_change=None, verbose=False):**
 
 Update a set of files by creating and submitting a Gerrit CL.
 

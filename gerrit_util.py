@@ -2087,7 +2087,9 @@ def GetFileContents(host, change, path, revision="current"):
         urllib.parse.quote(path, ""),
     )
     conn = CreateHttpConn(host, path, reqtype="GET")
-    return base64.b64decode(ReadHttpResponse(conn).read())
+    return base64.b64decode(
+        ReadHttpResponse(conn, accept_statuses=(200, 204)).read()
+    )
 
 
 def SetCommitMessage(
