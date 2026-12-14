@@ -158,6 +158,68 @@ class BasicTests(unittest.TestCase):
         finally:
             gclient_utils.rmtree(root_dir)
 
+    def testUpdateAlternatesCreatesCleanUnixFile(self):
+        root_dir = tempfile.mkdtemp()
+        self.addCleanup(gclient_utils.rmtree, root_dir)
+        wrapper = gclient_scm.GitWrapper(
+            url="https://example.com/repo.git",
+            root_dir=root_dir,
+            relpath=".",
+            out_fh=StringIO(),
+        )
+        wrapper._UpdateAlternates("/cache/repo/objects", reset=False)
+
+        alternates = os.path.join(
+            root_dir, ".git", "objects", "info", "alternates"
+        )
+        with open(alternates, "rb") as fh:
+            self.assertEqual(fh.read(), b"/cache/repo/objects\n")
+
+    def testUpdateAlternatesAppendsNormalizesAndDeduplicates(self):
+        root_dir = tempfile.mkdtemp()
+        self.addCleanup(gclient_utils.rmtree, root_dir)
+        alternates = os.path.join(
+            root_dir, ".git", "objects", "info", "alternates"
+        )
+        os.makedirs(os.path.dirname(alternates))
+        with open(alternates, "wb") as fh:
+            fh.write(b"\r\n  \r\n/old/objects\r\n\r\n")
+
+        wrapper = gclient_scm.GitWrapper(
+            url="https://example.com/repo.git",
+            root_dir=root_dir,
+            relpath=".",
+            out_fh=StringIO(),
+        )
+        wrapper._UpdateAlternates("/new/objects", reset=False)
+        with open(alternates, "rb") as fh:
+            self.assertEqual(fh.read(), b"/old/objects\n/new/objects\n")
+
+        # Appending an entry that is already present should not duplicate it.
+        wrapper._UpdateAlternates("/new/objects", reset=False)
+        with open(alternates, "rb") as fh:
+            self.assertEqual(fh.read(), b"/old/objects\n/new/objects\n")
+
+    def testUpdateAlternatesResetsWithUnixLineEnding(self):
+        root_dir = tempfile.mkdtemp()
+        self.addCleanup(gclient_utils.rmtree, root_dir)
+        alternates = os.path.join(
+            root_dir, ".git", "objects", "info", "alternates"
+        )
+        os.makedirs(os.path.dirname(alternates))
+        with open(alternates, "wb") as fh:
+            fh.write(b"/old/objects\r\n")
+
+        wrapper = gclient_scm.GitWrapper(
+            url="https://example.com/repo.git",
+            root_dir=root_dir,
+            relpath=".",
+            out_fh=StringIO(),
+        )
+        wrapper._UpdateAlternates("/new/objects", reset=True)
+        with open(alternates, "rb") as fh:
+            self.assertEqual(fh.read(), b"/new/objects\n")
+
 
 class BaseGitWrapperTestCase(unittest.TestCase, test_case_utils.TestCaseUtils):
     """This class doesn't use pymox."""
@@ -2190,6 +2252,56 @@ class GerritChangesTest(fake_repos.FakeReposTestBase):
         self.assertTrue(os.path.exists(alternates))
         fetch_url = git_wrapper._Capture(["remote", "get-url", "origin"])
         self.assertTrue(fetch_url.startswith(self.mirror))
+
+    def testSwitchToMirrorWritesCleanUnixAlternates(self):
+        # Start with a non-cached checkout (no alternates file).
+        git_wrapper = gclient_scm.GitWrapper(self.url, self.root_dir, ".")
+        git_wrapper.update(self.options, None, [])
+        alternates = os.path.join(
+            self.root_dir, ".git", "objects", "info", "alternates"
+        )
+        self.assertFalse(os.path.exists(alternates))
+
+        # Enabling a git cache switches origin to the mirror and writes
+        # alternates with LF line endings and no leading blank line.
+        scm.GIT.drop_config_cache()
+        self.setUpMirror()
+        mirror1 = git_cache.Mirror(self.url).mirror_path
+        git_wrapper = gclient_scm.GitWrapper(self.url, self.root_dir, ".")
+        git_wrapper.update(self.options, None, [])
+        expected1 = (os.path.join(mirror1, "objects") + "\n").encode("utf-8")
+        with open(alternates, "rb") as fh:
+            self.assertEqual(fh.read(), expected1)
+        proc = Popen(
+            [GIT, "rev-parse", "HEAD"],
+            cwd=self.root_dir,
+            stdout=PIPE,
+            stderr=PIPE,
+        )
+        _, err = proc.communicate()
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(err, b"")
+
+        # Moving the cache directory resets alternates with LF line endings.
+        scm.GIT.drop_config_cache()
+        mirror2_root = tempfile.mkdtemp()
+        self.addCleanup(gclient_utils.rmtree, mirror2_root)
+        git_cache.Mirror.SetCachePath(mirror2_root)
+        mirror2 = git_cache.Mirror(self.url).mirror_path
+        git_wrapper = gclient_scm.GitWrapper(self.url, self.root_dir, ".")
+        git_wrapper.update(self.options, None, [])
+        expected2 = (os.path.join(mirror2, "objects") + "\n").encode("utf-8")
+        with open(alternates, "rb") as fh:
+            self.assertEqual(fh.read(), expected2)
+        proc = Popen(
+            [GIT, "rev-parse", "HEAD"],
+            cwd=self.root_dir,
+            stdout=PIPE,
+            stderr=PIPE,
+        )
+        _, err = proc.communicate()
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(err, b"")
 
     def testAppliesPatchOnTopOfMasterByDefault(self):
         """Test the default case, where we apply a patch on top of main."""

@@ -1152,39 +1152,17 @@ class GitWrapper(SCMWrapper):
             # Switch over to the new upstream
             self._Run(["remote", "set-url", self.remote, url], options)
             if mirror:
-                if git_cache.Mirror.CacheDirToUrl(
-                    current_url.rstrip("/")
-                ) == git_cache.Mirror.CacheDirToUrl(url.rstrip("/")):
-                    # Reset alternates when the cache dir is updated.
-                    with open(
-                        os.path.join(
-                            self.checkout_path,
-                            ".git",
-                            "objects",
-                            "info",
-                            "alternates",
-                        ),
-                        "w",
-                    ) as fh:
-                        fh.write(os.path.join(url, "objects"))
-                else:
-                    # Because we use Git alternatives, our existing repository
-                    # is not self-contained. It's possible that new git
-                    # alternative doesn't have all necessary objects that the
-                    # current repository needs. Instead of blindly hoping that
-                    # new alternative contains all necessary objects, keep the
-                    # old alternative and just append a new one on top of it.
-                    with open(
-                        os.path.join(
-                            self.checkout_path,
-                            ".git",
-                            "objects",
-                            "info",
-                            "alternates",
-                        ),
-                        "a",
-                    ) as fh:
-                        fh.write("\n" + os.path.join(url, "objects"))
+                reset_alternates = git_cache.Mirror.CacheDirToUrl(
+                    current_url.rstrip("/\\")
+                ) == git_cache.Mirror.CacheDirToUrl(url.rstrip("/\\"))
+                # Reset alternates when the cache dir is updated. Otherwise,
+                # because we use Git alternates, our existing repository may
+                # not be self-contained and the new alternate might not have
+                # all objects it needs, so keep existing entries and append
+                # the new one.
+                self._UpdateAlternates(
+                    os.path.join(url, "objects"), reset=reset_alternates
+                )
             current_revision = self._EnsureValidHeadObjectOrCheckout(
                 revision, options, url
             )
@@ -1642,6 +1620,26 @@ class GitWrapper(SCMWrapper):
             )
             + ".git"
         )
+
+    def _UpdateAlternates(self, new_alternate, reset):
+        """Updates .git/objects/info/alternates with Unix line endings."""
+        alternates_path = os.path.join(
+            self.checkout_path, ".git", "objects", "info", "alternates"
+        )
+        entries = []
+        if not reset and os.path.exists(alternates_path):
+            with open(alternates_path, "r", encoding="utf-8") as fh:
+                for line in fh.read().splitlines():
+                    entry = line.strip()
+                    if entry:
+                        entries.append(entry)
+        if new_alternate not in entries:
+            entries.append(new_alternate)
+        os.makedirs(os.path.dirname(alternates_path), exist_ok=True)
+        # Git parses alternates line-by-line on LF only, so CRLF on Windows
+        # leaves a trailing '\r' in the path (and turns blank lines into '\r').
+        with open(alternates_path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n".join(entries) + "\n")
 
     def _GetMirror(self, url, options, revision=None, revision_ref=None):
         """Get a git_cache.Mirror object for the argument url."""
