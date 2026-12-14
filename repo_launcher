@@ -26,7 +26,7 @@ import platform
 import shlex
 import subprocess
 import sys
-from typing import List, NamedTuple, Tuple
+from typing import IO, List, NamedTuple, Tuple, Union
 
 
 # These should never be newer than the main.py version since this needs to be a
@@ -127,7 +127,7 @@ REPO_REV = os.environ.get("REPO_REV") or "stable"
 BUG_URL = "https://issues.gerritcodereview.com/issues/new?component=1370071"
 
 # increment this whenever we make important changes to this script
-VERSION = (2, 74)
+VERSION = (2, 75)
 
 # increment this if the MAINTAINER_KEYS block is modified
 KEYRING_VERSION = (2, 3)
@@ -515,6 +515,104 @@ def InitParser(parser: optparse.OptionParser) -> optparse.OptionParser:
     return parser
 
 
+# The environment variables that AI coding agents set on the commands they run.
+# AI_AGENT is the one proposed for all agents, which each sets to its own name:
+# https://github.com/agentsmd/agents.md/issues/136.  ANTIGRAVITY_AGENT is what
+# Antigravity sets for now: drop it once Antigravity sets AI_AGENT.  Keep this
+# list short, as agents come and go: REPO_NON_INTERACTIVE is there for all the
+# others.  The tests must not be in an agent session, so tests/e2e/harness.py
+# has to drop these too, which tests/e2e/test_harness.py checks.
+AGENT_ENV_VARS = ("AI_AGENT", "ANTIGRAVITY_AGENT")
+
+# How the environment variables for agent sessions say yes & no.
+_ENV_YES = ("1", "true", "yes", "on")
+_ENV_NO = ("0", "false", "no", "off")
+
+# What repo adds to the environment of the git that it runs in an agent
+# session, where nobody is there for git to wait for either.
+AGENT_GIT_ENV = {
+    # git prints plain output on a dumb terminal, as repo does for agents.
+    "TERM": "dumb",
+    # git fails at once where it would ask for a user name or a password.
+    "GIT_TERMINAL_PROMPT": "0",
+    # git starts no pager ...
+    "GIT_PAGER": "cat",
+    # ... and its editor is a command that fails at once.
+    "GIT_EDITOR": "false",
+}
+
+
+def is_agent_session() -> bool:
+    """Whether an AI coding agent, rather than a person, runs this command.
+
+    Agents run commands on terminals too, so only the environment can tell:
+
+    * REPO_NON_INTERACTIVE decides if it says yes or no.  Any other value is
+      ignored, so that a typo cannot turn agent sessions on.
+    * Else it is an agent session if one of AGENT_ENV_VARS is set to anything
+      that does not say no.  Agents set them to their name, for one.
+
+    This is the one place that reads these variables.  See
+    docs/agent-sessions.md for what repo does differently in an agent session.
+    """
+
+    def getenv(name: str) -> str:
+        return os.environ.get(name, "").strip().lower()
+
+    switch = getenv("REPO_NON_INTERACTIVE")
+    if switch in _ENV_YES:
+        return True
+    if switch in _ENV_NO:
+        return False
+    values = [getenv(x) for x in AGENT_ENV_VARS]
+    return any(x and x not in _ENV_NO for x in values)
+
+
+def _isatty(stream: Union[int, IO]) -> bool:
+    """Whether |stream|, a file object or a file descriptor, is a terminal."""
+    return os.isatty(stream) if isinstance(stream, int) else stream.isatty()
+
+
+def is_interactive(stream: Union[int, IO]) -> bool:
+    """Whether a person is at |stream|, to read it or to type into it.
+
+    That takes a terminal and no agent session, as nobody is at the terminal
+    that an agent runs commands on.
+
+    Everything in repo that would wait for a person, such as a pager, asks
+    here first rather than checking for a terminal itself.
+
+    Args:
+        stream: A file object or a file descriptor.
+    """
+    return _isatty(stream) and not is_agent_session()
+
+
+def can_redraw(stream: Union[int, IO], paged: bool = False) -> bool:
+    """Whether output to |stream| may redraw lines and use color.
+
+    Both take a terminal that acts on escape sequences.  A dumb one (TERM=dumb)
+    prints them as text, and every redraw of a progress line adds to the output
+    until it buries the result of the command.  Emacs shell buffers are dumb
+    terminals, and so are the terminals some AI coding agents run commands on.
+    An agent has no use for redraws or color on any terminal, so an agent
+    session never gets them.
+
+    Everything in repo that draws progress, or that turns color on by default,
+    asks here rather than checking for a terminal itself.  The launcher has to
+    work on its own, so the rest of repo calls this through wrapper.Wrapper().
+
+    Args:
+        stream: A file object or a file descriptor.
+        paged: Whether |stream| is a pipe to a pager that repo started on a
+            terminal, which is where the output ends up.  That is for color:
+            nothing redraws lines in a pager.
+    """
+    if os.environ.get("TERM") == "dumb" or is_agent_session():
+        return False
+    return paged or _isatty(stream)
+
+
 def run_command(cmd, **kwargs):
     """Run |cmd| and return its output."""
     check = kwargs.pop("check", False)
@@ -686,6 +784,9 @@ def run_git(*args, **kwargs):
     """Run git and return execution details."""
     kwargs.setdefault("capture_output", True)
     kwargs.setdefault("check", True)
+    if is_agent_session():
+        env = os.environ if kwargs.get("env") is None else kwargs["env"]
+        kwargs["env"] = dict(env, **AGENT_GIT_ENV)
     try:
         return run_command([GIT] + list(args), **kwargs)
     except OSError as e:
@@ -939,10 +1040,13 @@ def _Fetch(url, cwd, src, quiet, verbose):
     if not verbose:
         cmd.append("--quiet")
     err = None
-    if not quiet and sys.stdout.isatty():
+    if not quiet and can_redraw(sys.stderr):
         cmd.append("--progress")
-    elif not verbose:
-        err = subprocess.PIPE
+    else:
+        # git draws progress whenever its stderr is a terminal, even a dumb one.
+        cmd.append("--no-progress")
+        if not verbose:
+            err = subprocess.PIPE
     cmd.append(src)
     cmd.append("+refs/heads/*:refs/remotes/origin/*")
     cmd.append("+refs/tags/*:refs/tags/*")
