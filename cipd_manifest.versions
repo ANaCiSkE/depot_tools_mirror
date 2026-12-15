@@ -702,68 +702,68 @@ infra/tools/mac_toolchain/mac-arm64
 	3Bt_O31IqE77rQGGZz0XY6J2Ux7-5lL5dPB2TXtmEbUC
 
 infra/tools/prpc/linux-386
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	aAjTLVV3knY-9_Yx7zl44l4kbPrD4OA5RvAJgIgYYksC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	m3iy5w7KgEgkswbgwvrcxlWnueCOZeDD2sgR4Y4fvjMC
 
 infra/tools/prpc/linux-amd64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	ydFqxWp3HyIgKgpM6LNnragfxG3zz6vQoWgBiP9swI8C
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	2eAZ2YyrNuYPPQvwqVVQLjl83wxLygDPVE_ejaraLygC
 
 infra/tools/prpc/linux-arm64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	cK4eIxAdlcEVroS7tbx8nEOvV1o5UqIn6rnI0rXLaL8C
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	Rf29lgu2F-5hmMdnZWQmFRY-ongm2VDtZ7St2fnElhcC
 
 infra/tools/prpc/linux-armv6l
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	Vgdg71I7Fc00fRule8QAkq1fcF01dxVOQnC5BhDz14kC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	ksPG9CpjpfW4t83IgIPSBoOcGdBRM4G0vozEztpxhKsC
 
 infra/tools/prpc/linux-loong64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	epfYtuO-6AFvt1gagvUP_tpjo0SYOqPr5xHwvlUqChAC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	VitwNB6n33rRpEL9ytdbrMWS844sL4mxHxm2qDEoIOgC
 
 infra/tools/prpc/linux-mips64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	HYc5BS-cmrhTDB5r2XUp0ZQ5cl79CHRYCY53x_BVnBsC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	uvvDOzRdp8DCRKMo0-FQkqJZjdHZ2L91TW3vp-NwJr8C
 
 infra/tools/prpc/linux-mips64le
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	lUkRmaDZF1qtGBSs1zw5ncbbK3QeoMzXpNj0QNnBKIcC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	d1Is-zDDEY3bjH4b8Tltf73QumUHrKPPu2yzZusWXswC
 
 infra/tools/prpc/linux-mipsle
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	CVThOkWgSFLQIp2XZIA1i1KWXmDu1bZN4rFSaw9Tcr0C
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	otEzh1BxzeZG0NScLkbj0yrDhIbcJYk7QCXgdOsjvM4C
 
 infra/tools/prpc/linux-ppc64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	w6-pVf9ttPi5z1yhg9kbgjHsJRcoN3fKtvKT-jfbfbsC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	WrVn2huJ0IVv4VTw1hfIq22pkK_Ga5HjjeaxvMFWgHkC
 
 infra/tools/prpc/linux-ppc64le
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	34fMjpunWVttIHEjLFDI5PP0Avy2VP9deeYHyyjXfqQC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	UvBhSfuRGMV-7794F7Eryumw-VQ1IZRpu1MgSI77FQkC
 
 infra/tools/prpc/linux-riscv64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	GW3NGi73SGiU_-uvTq4zxiMbFVTRR22ED3Oz2NTYNeUC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	Uc1wBsDG3DhKXKw9Ugd8mh20ivOAgTtx82-zauM-3I8C
 
 infra/tools/prpc/linux-s390x
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	3efJii56LJL6xReUO7Wo3k4Eodi0gcstsxHqq3dkg1EC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	JmzICD2LUm3fkkHEnoon7CJfmmiCoifW1qLBouvDjywC
 
 infra/tools/prpc/mac-amd64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	JHmU158LPCIn1PTwhP2-N7sEp91pbsVrd51NgXmDO3UC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	aVDLnVAm8i1v3DnpkfjtFImy4ToFjKfQ5lftr84QLJYC
 
 infra/tools/prpc/mac-arm64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	ObggjktzlJ-ObwUZcNj2O1goDxfgV81OSgMIcupRTKoC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	szE3ZFU3y9i0EoEMEm3ImUhWHWhcsSWh5vY-VwPJBS8C
 
 infra/tools/prpc/windows-amd64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	3kMFu4so6FUcpDH-MZbmF4Da9zsxqS0k0y48b0gYqQkC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	Liit9T3vn4OCx2lctdX2WJectXYc3mKSJwf2o3IsM-IC
 
 infra/tools/prpc/windows-arm64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	EsuLjtu_SocXu87hQ7xe85vDo7nc305bQ_FfYvuZ_7sC
+	git_revision:73b22a5132e13adbf4980a832760363f3ae78ee9
+	xNezmmRICmG4cKfdvxvq42P1KfkBk-P5IO5bkEbLSfoC
 
 infra/tools/rdb/linux-386
 	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
