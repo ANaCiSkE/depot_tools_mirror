@@ -9,6 +9,7 @@ import contextlib
 import logging
 import argparse
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -410,6 +411,70 @@ class TestGclientGitCheckout(unittest.TestCase):
         self.assertEqual(
             [{"name": "src", "url": url, "managed": False}],
             config["solutions"],
+        )
+
+    def test_format_spec_uses_double_quotes(self):
+        url = "https://chromium.googlesource.com/chromium/src.git"
+        specs = {
+            "solutions": [
+                {
+                    "name": "src",
+                    "url": url,
+                    "custom_deps": {},
+                    "custom_vars": {
+                        "checkout_src_internal": True,
+                        "count": 2,
+                        "optional": None,
+                        "nested": ["a", {"b": "c"}],
+                    },
+                }
+            ],
+            "target_os": ["win", "android"],
+            "cache_mode": "bootstrap",
+        }
+        checkout = fetch.GclientGitCheckout(self.opts, specs, "/root")
+        formatted = checkout._format_spec()
+        expected = (
+            "solutions = [\n"
+            "  {\n"
+            '    "name": "src",\n'
+            f'    "url": "{url}",\n'
+            '    "custom_deps": {},\n'
+            '    "custom_vars": {"checkout_src_internal": True, '
+            '"count": 2, "optional": None, "nested": ["a", {"b": "c"}]},\n'
+            "  },\n"
+            "]\n"
+            'target_os = ["win", "android"]\n'
+            'cache_mode = "bootstrap"\n'
+        )
+        self.assertEqual(expected, formatted)
+        quoted = shlex.quote(formatted)
+        self.assertNotIn("'\"'\"'", quoted)
+        self.assertEqual([formatted], shlex.split(quoted))
+        self.assertEqual(
+            specs, gclient_eval.ParseLocalConfig(formatted, ".gclient")
+        )
+
+    def test_format_spec_round_trips_quotes_controls_and_unicode(self):
+        specs = {
+            "solutions": [
+                {
+                    "name": "it's",
+                    "url": "https://example.com/a\\'b\"c\\d.git",
+                    "custom_vars": {
+                        "controls": "line1\nline2\t\r\b\f\x00\x1f",
+                        "unicode": "café/日本語/🚀",
+                        "separators": "\u0085\u2028\u2029",
+                    },
+                }
+            ],
+            "cache_dir": "C:\\Users\\josé\\🚀\\",
+        }
+        checkout = fetch.GclientGitCheckout(self.opts, specs, "/root")
+        formatted = checkout._format_spec()
+        formatted.encode("utf-8")
+        self.assertEqual(
+            specs, gclient_eval.ParseLocalConfig(formatted, ".gclient")
         )
 
 
