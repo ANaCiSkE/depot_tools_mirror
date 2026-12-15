@@ -65,15 +65,36 @@ class FindGclientRootTest(TestBase):
         self.make_file_tree(
             {
                 ".gclient": "",
-                ".gclient_entries": 'entries = {"foo": "..."}',
+                ".gclient_entries": 'entries = {"foo/bar": "..."}',
             }
         )
         self.assertEqual(
             self.root,
             gclient_paths.FindGclientRoot(
-                os.path.join(self.root, "foo", "bar")
+                os.path.join(self.root, "foo", "bar", "baz")
             ),
         )
+        os.path.realpath.assert_not_called()
+
+    def testGclientRootInParentDir_SymlinkedEntryFallback(self):
+        self.make_file_tree(
+            {
+                ".gclient": "",
+                ".gclient_entries": 'entries = {"foo": "..."}',
+            }
+        )
+        symlink_entry = os.path.join(self.root, "foo")
+        real_entry = os.path.join(self.root, "real_foo")
+        with mock.patch(
+            "os.path.realpath",
+            side_effect=lambda p: real_entry if p == symlink_entry else p,
+        ):
+            self.assertEqual(
+                self.root,
+                gclient_paths.FindGclientRoot(
+                    os.path.join(self.root, "real_foo", "bar")
+                ),
+            )
 
     def testGclientRootInParentDir_SymlinkedSubdir(self) -> None:
         self.make_file_tree(

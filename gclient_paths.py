@@ -18,6 +18,14 @@ import gclient_utils
 import subprocess2
 
 
+def _HasAncestorIn(path_to_check, directories):
+    while path_to_check:
+        if path_to_check in directories:
+            return True
+        path_to_check = os.path.dirname(path_to_check)
+    return False
+
+
 @functools.lru_cache
 def FindGclientRoot(from_dir, filename=".gclient"):
     """Tries to find the gclient root."""
@@ -54,23 +62,28 @@ def FindGclientRoot(from_dir, filename=".gclient"):
 
     entries_content = gclient_utils.FileRead(entries_filename)
     scope = gclient_eval.ParseLocalConfig(entries_content, entries_filename)
+    entries = scope["entries"]
 
+    # Fast path: check ancestors directly against entry keys before resolving
+    # symlinks for every entry in .gclient_entries.
+    rel_from_dir = os.path.relpath(real_from_dir, start=path)
+    if _HasAncestorIn(rel_from_dir.replace(os.sep, "/"), entries):
+        return path
+
+    real_path = os.path.realpath(path)
     all_directories = set(
         os.path.relpath(
             os.path.realpath(os.path.join(path, *k.split("/"))),
-            start=os.path.realpath(path),
+            start=real_path,
         )
-        for k in scope["entries"].keys()
+        for k in entries.keys()
     )
-    for from_path, root_path in (
-        (os.path.realpath(real_from_dir), os.path.realpath(path)),
-        (real_from_dir, path),
+    for path_to_check in (
+        os.path.relpath(os.path.realpath(real_from_dir), start=real_path),
+        rel_from_dir,
     ):
-        path_to_check = os.path.relpath(from_path, start=root_path)
-        while path_to_check:
-            if path_to_check in all_directories:
-                return path
-            path_to_check = os.path.dirname(path_to_check)
+        if _HasAncestorIn(path_to_check, all_directories):
+            return path
 
     return None
 
