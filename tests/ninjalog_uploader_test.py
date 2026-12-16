@@ -478,6 +478,56 @@ class NinjalogUploaderTest(unittest.TestCase):
 
         self.assertEqual(exit_code, 1)
 
+    @unittest.mock.patch("logging.disable")
+    @unittest.mock.patch("ninjalog_uploader.UploadNinjaLog", return_value=0)
+    @unittest.mock.patch("ninjalog_uploader.GetMetadata", return_value={})
+    @unittest.mock.patch(
+        "metrics_utils.get_edit_monitor_state", return_value="enabled"
+    )
+    @unittest.mock.patch("build_telemetry.load_config")
+    def test_main_edit_monitor_state(
+        self,
+        mock_load_config,
+        mock_get_state,
+        mock_get_metadata,
+        _mock_upload,
+        _mock_logging_disable,
+    ):
+        mock_load_config.return_value.is_googler = True
+        mock_load_config.return_value.user = "user@google.com"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for i, (extra_args, expected_state, should_compute) in enumerate(
+                [
+                    ([], "enabled", True),
+                    (["--edit_monitor_state", "control"], "control", False),
+                ]
+            ):
+                with self.subTest(extra_args=extra_args):
+                    mock_get_state.reset_mock()
+                    mock_get_metadata.reset_mock()
+                    log_path = os.path.join(tmpdir, f".ninja_log_{i}")
+                    with open(log_path, "w") as f:
+                        f.write("# ninja log v6\n")
+                    argv = [
+                        "ninjalog_uploader.py",
+                        "--ninjalog",
+                        log_path,
+                        *extra_args,
+                        "--cmdline",
+                        "ninja",
+                    ]
+                    with unittest.mock.patch.object(sys, "argv", argv):
+                        exit_code = ninjalog_uploader.main()
+
+                    self.assertEqual(exit_code, 0)
+                    if should_compute:
+                        mock_get_state.assert_called_once_with()
+                    else:
+                        mock_get_state.assert_not_called()
+                    self.assertEqual(
+                        mock_get_metadata.call_args[0][5], expected_state
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

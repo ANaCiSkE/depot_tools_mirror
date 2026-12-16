@@ -37,6 +37,7 @@ import urllib.request
 import auth
 import build_telemetry
 import gclient_utils
+import metrics_utils
 import ninja
 
 _ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -315,7 +316,6 @@ def main():
     )
     parser.add_argument(
         "--edit_monitor_state",
-        default="",
         choices=["control", "disabled_opt_out", "enabled"],
         help="State of the Edit Monitor.",
     )
@@ -363,7 +363,7 @@ def main():
         args.exit_code,
         args.build_duration,
         cfg.user,
-        args.edit_monitor_state,
+        args.edit_monitor_state or metrics_utils.get_edit_monitor_state(),
     )
     exit_code = UploadNinjaLog(args.server, ninjalog, metadata)
     if exit_code == 0:
