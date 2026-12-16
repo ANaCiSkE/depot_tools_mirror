@@ -22,4 +22,7 @@ $VerifiedPlatform linux-armv6l linux-riscv64 mac-amd64 mac-arm64
 $ResolvedVersions manifest_bleeding_edge.versions
 
 @Subdir python3
-infra/3pp/tools/cpython3/${platform} version:2@3.11.8.chromium.35
+# 3pp no longer publishes newer windows-386 cpython3 packages.
+infra/3pp/tools/cpython3/${platform=windows-386} version:2@3.11.8.chromium.35
+infra/3pp/tools/cpython3/${os=windows}-${arch=amd64,arm64} version:3@3.11.9.chromium.41
+infra/3pp/tools/cpython3/${os=linux,mac}-${arch} version:3@3.11.9.chromium.41

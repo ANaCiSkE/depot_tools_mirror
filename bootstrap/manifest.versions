@@ -2,37 +2,37 @@
 # Do not modify manually. All changes will be overwritten.
 
 infra/3pp/tools/cpython3/linux-amd64
-	version:2@3.11.8.chromium.35
-	MAhxD2QY9y8xtuZjfhvpi1f4bdPBEksK0MnRB7rNocwC
+	version:3@3.11.9.chromium.41
+	TvY4VAzuhsvB5BTb7HFqyVQbwjEQj2N9ZqLRzp1IeAwC
 
 infra/3pp/tools/cpython3/linux-arm64
-	version:2@3.11.8.chromium.35
-	sP_99T9usDf73pyenkXou_CU_RTT6UqE3zJrAkYOElEC
+	version:3@3.11.9.chromium.41
+	7qL7bm4AxT8VTho-sZd_un_pR72GtoNX8RJZ8H8uAMEC
 
 infra/3pp/tools/cpython3/linux-armv6l
-	version:2@3.11.8.chromium.35
-	2hQ80678Hx6sUwUh0ivclCVHHosqASO0m4nguuQxAe0C
+	version:3@3.11.9.chromium.41
+	vdKFWWrSfHH8DKrJMz6UTV6_Ipp0w6pQ4K0bPL29xeAC
 
 infra/3pp/tools/cpython3/linux-riscv64
-	version:2@3.11.8.chromium.35
-	coL6gfpLXo0h1-AaqKjeMKIpPZTUX8LL8HubTjJ7-jkC
+	version:3@3.11.9.chromium.41
+	5SaFSlbyNDCf0-CwvWX8d8b8--labmFjZYxa7JomPc4C
 
 infra/3pp/tools/cpython3/mac-amd64
-	version:2@3.11.8.chromium.35
-	HdjZJHHr245zJvQwug8URAA8pZoqQndSnAFHnEqvGx0C
+	version:3@3.11.9.chromium.41
+	qSZmUpxzP1e_KkAv33oeCEtSlv5IcKT_rmIdGZUzmfUC
 
 infra/3pp/tools/cpython3/mac-arm64
-	version:2@3.11.8.chromium.35
-	dl9bUIZGl7f8pb51Mu3HiNfyngIPmCaS-aoII_eAklUC
+	version:3@3.11.9.chromium.41
+	7XoY7qwFOAz2mhIagb72ho7ek0pElZkCap_SBQmyKpgC
 
 infra/3pp/tools/cpython3/windows-386
 	version:2@3.11.8.chromium.35
 	goZ3AmKwkdtlIzoIzUTmD2CgCCceCRt5YXkoiQ6DgtwC
 
 infra/3pp/tools/cpython3/windows-amd64
-	version:2@3.11.8.chromium.35
-	EfwGjXJshOrpv0PsG7VqQ1_r2tusJOaoCg2LjarBnVAC
+	version:3@3.11.9.chromium.41
+	srEDo-D0Co7DgPJJXM5DBM9F8NSO0gwRLRBSZ9n43RgC
 
 infra/3pp/tools/cpython3/windows-arm64
-	version:2@3.11.8.chromium.35
-	YNxblDzebkRKOO2nvsc58ngKuOdBGtX2iLCo9yeo-rMC
+	version:3@3.11.9.chromium.41
+	PStuFjhahkG0_Gir2x_f9oMA85S0X9bUQ2W-dkhk_GIC
