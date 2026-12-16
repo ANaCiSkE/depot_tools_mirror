@@ -580,6 +580,22 @@ class FieldValidationTest(unittest.TestCase):
             "UNKNOWN[Not-Public-Domain]",
         )
 
+    def test_sqlite_and_usgovernment_allowlist(self):
+        allowlist = metadata.fields.custom.license_allowlist
+        for lic in [
+            "SQLite",
+            "LicenseRef-SQLite",
+            "USGovernment",
+            "LicenseRef-USGovernment",
+        ]:
+            self.assertTrue(allowlist.is_extended_license_classifier(lic), lic)
+            self.assertTrue(allowlist.is_allowed_license(lic), lic)
+            self.assertTrue(allowlist.is_a_known_license(lic), lic)
+            self.assertTrue(allowlist.is_license_allowed(lic), lic)
+            self.assertEqual(
+                allowlist.get_license_validation_status(lic), "ALLOWED", lic
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

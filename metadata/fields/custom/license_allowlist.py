@@ -163,6 +163,8 @@ _EXTENDED_LICENSE_CLASSIFIERS = frozenset(
         "Android-SDK",
         "LZMA",
         "SPL-SQRT-FLOOR",
+        "SQLite",
+        "USGovernment",
         # go/keep-sorted end
         # permissive.
         # go/keep-sorted start case=no
