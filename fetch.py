@@ -193,10 +193,8 @@ class GclientAbfsCheckout(GclientGitCheckout):
 
 
 CHECKOUT_TYPE_MAP = {
-    "gclient": GclientCheckout,
     "gclient_git": GclientGitCheckout,
     "gclient_abfs": GclientAbfsCheckout,
-    "git": GitCheckout,
 }
 
 

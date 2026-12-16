@@ -175,11 +175,19 @@ class TestUtilityFunctions(unittest.TestCase):
         self.assertEqual((spec, "depot_tools"), config)
 
     def test_checkout_factory(self):
-        with self.assertRaises(KeyError):
-            fetch.CheckoutFactory("invalid", {}, {}, "root")
+        for invalid_type in ("invalid", "gclient", "git"):
+            with self.assertRaises(KeyError):
+                fetch.CheckoutFactory(invalid_type, {}, {}, "root")
 
-        gclient = fetch.CheckoutFactory("gclient", {}, {}, "root")
-        self.assertTrue(isinstance(gclient, fetch.GclientCheckout))
+        gclient = fetch.CheckoutFactory(
+            "gclient_git", {}, {"solutions": []}, "root"
+        )
+        self.assertIsInstance(gclient, fetch.GclientGitCheckout)
+
+        abfs = fetch.CheckoutFactory(
+            "gclient_abfs", {}, {"solutions": []}, "root"
+        )
+        self.assertIsInstance(abfs, fetch.GclientAbfsCheckout)
 
 
 class TestCheckout(unittest.TestCase):
