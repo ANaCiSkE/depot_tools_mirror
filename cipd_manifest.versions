@@ -350,68 +350,68 @@ infra/tools/luci/git-credential-luci/windows-arm64
 	fM-2_PwNcNpnEAtnkwXm_buPlyIFPDD3drQCnmICrLUC
 
 infra/tools/luci/led/linux-386
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	x4qe8teBLCloscIv4mVkDdqX7VZMkRGLRZ15PTW3mT0C
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	dMKkLOHZKefUqRAWjktd-vHDOc42w6efs5ZjMHs60kcC
 
 infra/tools/luci/led/linux-amd64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	WIun6fBdzcLlBVclh6jmSVuvoPo7wbaiPDJhvmSNZLYC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	16ovEEzJH9hlPtHDKhxIwrflDHv9F-D4ZuO2sdzcLGIC
 
 infra/tools/luci/led/linux-arm64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	iZis4-D7Yk3ufLV3nhW8ObCcRd-ZFiwnc8z8ogY9nqgC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	OGuEI4AwCvW0VS3grz5qA_WGJRmcUr43HvrSSWHdtckC
 
 infra/tools/luci/led/linux-armv6l
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	FkBJgFHj3HQSmUkHW9_f9L4BIi-qaKPMOjCeVqGM6VkC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	MvUmT1-TcM4UoeRUIDYN3qbwM2pSeYBQ8wtrtDgxffYC
 
 infra/tools/luci/led/linux-loong64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	DDNBB7zlto4IY-jA8Uzc4UUjKqux3esJ1tPS_7ojNTwC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	g-MhERMTiyLrxxDssDdd1tInEVxv6zfjifxzcESkS2MC
 
 infra/tools/luci/led/linux-mips64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	7ay6WBNRj8GbbRTpkZcujawXf6sfPwaNnVtq8yZtB-UC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	MmSPd8jFMHG10QTikWtVDeQfv8iIlZOQ_nkzUvtrBIIC
 
 infra/tools/luci/led/linux-mips64le
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	uUbp--AhPqe7CpdQJ34uWObCqmFvGWrEzy1egm-P5LgC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	-9kQSo0n00jeGkRXD1ejKbYW_UAI4drbP8Gz9IYxoC4C
 
 infra/tools/luci/led/linux-mipsle
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	G0P-Beo__IMUu7t4hXzgEZw5ZJ5GdB-Xe_AjVjk5ST0C
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	FnvEv45LsykJWB2nU43tgW_0aoCepTzkUTml9uR49dcC
 
 infra/tools/luci/led/linux-ppc64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	cf9ktALiARd2efAR6xh9qwsE-A9DzQmRoL-5mnZYZ1sC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	29XvlgUioKwQNSrKVLuazWzPRBKeRT7iIA-IXGPCVIUC
 
 infra/tools/luci/led/linux-ppc64le
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	f65uL4JfOh1UPek2VZqPOAFO0igGYb4Sk7d3YDTN7-UC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	Vehd96MsKVrb4zjsTu2gtNj5BD9zmaVsDIhS68pYrrsC
 
 infra/tools/luci/led/linux-riscv64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	qMVBP2zGJWaVh6qUWSj_Q4r449eNRKhBeCUt6vpPhHMC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	zZDYGqrxwMGAbrTXq6K3hG2GPjmWZvn6sbkw23bF1MIC
 
 infra/tools/luci/led/linux-s390x
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	HQsXalNdvCLWX01lH09YkASvy1N128fdjGaZ2EhmyAEC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	CqzAjGnSTqGbObQms3wBu3YENkuRSPYy30NqMlif0vQC
 
 infra/tools/luci/led/mac-amd64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	Z1IaaVVUoG5ARpDAFr_kASPJ4Okj9oiSbJPZ2WwCNM8C
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	i0vbkikNRV29RSx4YNR4dPYU50_xoGUrYPwPM5io13oC
 
 infra/tools/luci/led/mac-arm64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	l3dlchwhi-qoHpilz6Oh7n9wYUteZIsikTXbu3fOAqwC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	Qdtm3eQdWFZv_WqSp8PU2fY2jnWVI8boLlqK0b33HfoC
 
 infra/tools/luci/led/windows-amd64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	Y61lso6LTV9pmp0XwOOGSq6QEg9XXh8JF34_fw3TIHoC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	TrOC4LWd5NUGY8saOVQCooNTpawyexz-rnwIKoW2Pd8C
 
 infra/tools/luci/led/windows-arm64
-	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
-	bm6DlPrffAsRlE4RLk41mng85HiWydT8DKQdbnODZ7AC
+	git_revision:faa213a5341e940dea9474fbd4d719b6c7657191
+	B4eJAAGlA_88KigOVi57nV1wfhy0-Qf-kDdyKdnUVrsC
 
 infra/tools/luci/luci-auth-ssh-helper/linux-386
 	git_revision:9fe5fef212ec9c376f658dce50162514dababfe4
