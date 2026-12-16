@@ -140,7 +140,7 @@ ninja --failure_verbose=false -k=0
 
 
 @pytest.mark.parametrize(
-    "args, subcmds, want",
+    "args, subcmds, want, expect_help_probe",
     [
         pytest.param(
             [
@@ -165,24 +165,35 @@ ninja --failure_verbose=false -k=0
                     "out/Default",
                 ],
             ),
+            True,
             id="complex_global_flags",
         ),
         pytest.param(
             ["ninja", "-C", "out/Default"],
             {"ninja", "query"},
             ([], "ninja", ["-C", "out/Default"]),
+            False,
             id="simple_ninja",
+        ),
+        pytest.param(
+            [],
+            {"ninja", "query"},
+            ([], "", []),
+            False,
+            id="empty_args",
         ),
         pytest.param(
             ["-v", "1", "ninja"],
             {"ninja", "query"},
             (["-v", "1"], "ninja", []),
+            True,
             id="flag_with_value_before_subcmd",
         ),
         pytest.param(
             ["--version"],
             {"ninja", "query"},
             (["--version"], "", []),
+            True,
             id="no_subcmd",
         ),
     ],
@@ -191,11 +202,15 @@ def test_split_args(
     args: List[str],
     subcmds: set[str],
     want: Tuple[List[str], str, List[str]],
+    expect_help_probe: bool,
     mocker: Any,
 ) -> None:
-    mocker.patch("siso._get_siso_subcmds", return_value=subcmds)
+    mock_get_subcmds = mocker.patch(
+        "siso._get_siso_subcmds", return_value=subcmds
+    )
     got = siso.split_args(args, "siso")
     assert got == want
+    assert mock_get_subcmds.called == expect_help_probe
 
 
 @pytest.mark.parametrize(

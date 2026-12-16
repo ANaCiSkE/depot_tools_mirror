@@ -36,6 +36,12 @@ _OTLP_HEALTH_PORT = 13133
 def split_args(
     args: list[str], siso_path: str
 ) -> tuple[list[str], str, list[str]]:
+    if not args:
+        return [], "", []
+    # When no global flags precede the subcommand, args[0] cannot be a flag's
+    # value, so avoid spawning `siso help` on the common path (e.g. autoninja).
+    if args[0] and not args[0].startswith("-"):
+        return [], args[0], args[1:]
     subcmds = _get_siso_subcmds(siso_path)
     if not subcmds:
         return args, "", []
