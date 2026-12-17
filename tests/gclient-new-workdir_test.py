@@ -351,6 +351,200 @@ class TestGclientNewWorkdir(unittest.TestCase):
 @unittest.skipIf(
     sys.platform == "win32", "gclient-new-workdir not supported on Windows"
 )
+class TestWorkspaceSymlinks(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = os.path.realpath(self._tmp.name)
+
+    def _make_args(
+        self,
+        repository,
+        new_workdir,
+        copy_on_write=True,
+        use_git_worktree=True,
+        max_depth=None,
+    ):
+        args = MagicMock()
+        args.repository = repository
+        args.new_workdir = new_workdir
+        args.copy_on_write = copy_on_write
+        args.use_git_worktree = use_git_worktree
+        args.max_depth = max_depth
+        args.copy_gn_args = False
+        return args
+
+    def test_skips_symlink_outside_workspace(self):
+        ws = os.path.join(self.root, "ws")
+        ws2 = os.path.join(self.root, "ws2")
+        external = os.path.join(self.root, "external")
+        os.makedirs(os.path.join(ws, "src"))
+        open(os.path.join(ws, ".gclient"), "w").close()
+        os.makedirs(os.path.join(external, ".git"))
+        marker = os.path.join(external, ".git", "HEAD")
+        with open(marker, "w") as f:
+            f.write("ref: refs/heads/main\n")
+        os.symlink(
+            os.path.join("..", "..", "external"), os.path.join(ws, "src", "ext")
+        )
+
+        args = self._make_args(ws, ws2, copy_on_write=True, max_depth=2)
+        with (
+            patch.object(
+                gclient_new_workdir, "parse_options", return_value=args
+            ),
+            patch.object(
+                gclient_new_workdir, "is_btrfs_subvolume", return_value=False
+            ),
+            patch.object(gclient_new_workdir, "copy_on_write") as mock_cow,
+            patch.object(
+                gclient_new_workdir, "adopt_git_worktree"
+            ) as mock_adopt,
+        ):
+            self.assertEqual(gclient_new_workdir.main(), 0)
+
+        self.assertTrue(os.path.isfile(marker))
+        mock_cow.assert_not_called()
+        mock_adopt.assert_not_called()
+
+    def test_skips_parent_symlink_without_descending(self):
+        ws = os.path.join(self.root, "ws")
+        ws2 = os.path.join(self.root, "ws2")
+        external = os.path.join(self.root, "external")
+        os.makedirs(os.path.join(ws, "src"))
+        open(os.path.join(ws, ".gclient"), "w").close()
+        os.makedirs(os.path.join(external, ".git"))
+        os.symlink(os.path.join("..", ".."), os.path.join(ws, "src", "up"))
+
+        args = self._make_args(ws, ws2, copy_on_write=True, max_depth=2)
+        with (
+            patch.object(
+                gclient_new_workdir, "parse_options", return_value=args
+            ),
+            patch.object(
+                gclient_new_workdir, "is_btrfs_subvolume", return_value=False
+            ),
+            patch.object(
+                gclient_new_workdir, "adopt_git_worktree"
+            ) as mock_adopt,
+        ):
+            self.assertEqual(gclient_new_workdir.main(), 0)
+
+        self.assertTrue(os.path.isdir(os.path.join(external, ".git")))
+        mock_adopt.assert_not_called()
+
+    def test_skips_external_symlink_without_copy_on_write(self):
+        ws = os.path.join(self.root, "a", "ws")
+        ws2 = os.path.join(self.root, "b", "ws2")
+        external = os.path.join(self.root, "a", "external")
+        os.makedirs(os.path.join(ws, "src"))
+        os.makedirs(os.path.join(self.root, "b"))
+        open(os.path.join(ws, ".gclient"), "w").close()
+        os.makedirs(os.path.join(external, ".git"))
+        os.symlink(
+            os.path.join("..", "..", "external"), os.path.join(ws, "src", "ext")
+        )
+
+        args = self._make_args(ws, ws2, copy_on_write=False)
+        with (
+            patch.object(
+                gclient_new_workdir, "parse_options", return_value=args
+            ),
+            patch.object(
+                gclient_new_workdir, "is_btrfs_subvolume", return_value=False
+            ),
+            patch.object(
+                gclient_new_workdir, "create_git_worktree"
+            ) as mock_create,
+        ):
+            self.assertEqual(gclient_new_workdir.main(), 0)
+
+        mock_create.assert_not_called()
+        self.assertFalse(
+            os.path.exists(os.path.join(self.root, "b", "external"))
+        )
+
+    def test_follows_symlink_inside_workspace(self):
+        ws = os.path.join(self.root, "ws")
+        ws2 = os.path.join(self.root, "ws2")
+        src = os.path.join(ws, "src")
+        dawn = os.path.join(src, "third_party", "dawn")
+        os.makedirs(os.path.join(src, ".git"))
+        os.makedirs(os.path.join(dawn, ".git"))
+        open(os.path.join(ws, ".gclient"), "w").close()
+        os.symlink(
+            os.path.join("src", "third_party", "dawn"), os.path.join(ws, "dawn")
+        )
+
+        args = self._make_args(ws, ws2, copy_on_write=True, max_depth=1)
+        with (
+            patch.object(
+                gclient_new_workdir, "parse_options", return_value=args
+            ),
+            patch.object(
+                gclient_new_workdir, "is_btrfs_subvolume", return_value=False
+            ),
+            patch.object(gclient_new_workdir, "copy_on_write"),
+            patch.object(
+                gclient_new_workdir, "adopt_git_worktree"
+            ) as mock_adopt,
+        ):
+            self.assertEqual(gclient_new_workdir.main(), 0)
+
+        adopted = {call.args for call in mock_adopt.call_args_list}
+        self.assertEqual(
+            adopted,
+            {
+                (src, os.path.join(ws2, "src")),
+                (dawn, os.path.join(ws2, "src", "third_party", "dawn")),
+            },
+        )
+
+    def test_rejects_workdir_outside_new_workspace(self):
+        ws = os.path.join(self.root, "ws")
+        ws2 = os.path.join(self.root, "ws2")
+        outside = os.path.join(self.root, "outside")
+        os.makedirs(os.path.join(ws, "src", "sub", ".git"))
+        open(os.path.join(ws, ".gclient"), "w").close()
+        os.makedirs(outside)
+
+        def fake_snapshot(_src, dest):
+            os.makedirs(dest)
+            open(os.path.join(dest, ".gclient"), "w").close()
+            os.symlink(outside, os.path.join(dest, "src"))
+            return True
+
+        args = self._make_args(ws, ws2, copy_on_write=True, max_depth=2)
+        with (
+            patch.object(
+                gclient_new_workdir, "parse_options", return_value=args
+            ),
+            patch.object(
+                gclient_new_workdir,
+                "is_btrfs_subvolume",
+                side_effect=[True, False],
+            ),
+            patch.object(
+                gclient_new_workdir,
+                "btrfs_subvol_snapshot",
+                side_effect=fake_snapshot,
+            ),
+            patch.object(gclient_new_workdir, "copy_on_write") as mock_cow,
+            patch.object(
+                gclient_new_workdir, "adopt_git_worktree"
+            ) as mock_adopt,
+        ):
+            self.assertEqual(gclient_new_workdir.main(), 1)
+
+        mock_cow.assert_not_called()
+        mock_adopt.assert_not_called()
+        self.assertTrue(os.path.isdir(outside))
+        self.assertFalse(os.path.exists(os.path.join(outside, "sub")))
+
+
+@unittest.skipIf(
+    sys.platform == "win32", "gclient-new-workdir not supported on Windows"
+)
 class TestCopyGnArgs(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

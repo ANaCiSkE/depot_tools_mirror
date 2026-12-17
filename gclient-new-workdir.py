@@ -396,6 +396,10 @@ def main():
                 dirs[:] = []
                 continue
             visited_dirs.add(root)
+            if os.path.commonpath([args.repository, root]) != args.repository:
+                print(f"Skipping {root}: outside the workspace.")
+                dirs[:] = []
+                continue
 
             rel_path = os.path.relpath(root, args.repository)
             if rel_path == ".":
@@ -423,6 +427,16 @@ def main():
             else:
                 workdir = os.path.join(args.new_workdir, rel_path)
 
+            real_workdir = os.path.realpath(workdir)
+            if (
+                os.path.commonpath([args.new_workdir, real_workdir])
+                != args.new_workdir
+            ):
+                raise ValueError(
+                    f"Target workdir {real_workdir} is not inside "
+                    f"the new workspace {args.new_workdir}."
+                )
+
             if args.copy_on_write:
                 if not os.path.exists(workdir):
                     print("Copying: %s" % workdir)
@@ -442,25 +456,12 @@ def main():
                     # directories. It is safe to remove these empty or
                     # placeholder submodule directories since we are about to
                     # check them out as separate worktrees.
-                    real_workdir = os.path.realpath(workdir)
-                    if real_workdir != args.new_workdir and os.path.exists(
-                        real_workdir
+                    if (
+                        real_workdir != args.new_workdir
+                        and os.path.exists(real_workdir)
+                        and os.path.exists(os.path.join(real_workdir, ".git"))
                     ):
-                        # Ensure workdir is strictly inside the new workspace
-                        # and is not the root itself
-                        if (
-                            os.path.commonpath([args.new_workdir, real_workdir])
-                            != args.new_workdir
-                        ):
-                            raise ValueError(
-                                f"Target workdir {real_workdir} is not inside "
-                                f"the new workspace {args.new_workdir}."
-                            )
-
-                        # Only delete the directory if it contains a .git
-                        # file/directory.
-                        if os.path.exists(os.path.join(real_workdir, ".git")):
-                            shutil.rmtree(real_workdir)
+                        shutil.rmtree(real_workdir)
                     create_git_worktree(root, workdir)
             else:
                 link_git_repo(
