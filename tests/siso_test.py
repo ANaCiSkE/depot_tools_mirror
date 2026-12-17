@@ -26,6 +26,8 @@ import gclient_paths  # noqa: E402
 @pytest.fixture(autouse=True)
 def clear_gclient_paths_caches():
     gclient_paths.FindGclientRoot.cache_clear()
+    gclient_paths._GetGClientEntryDirs.cache_clear()
+    gclient_paths._GetGClientConfigInner.cache_clear()
     gclient_paths._GetPrimarySolutionPathInternal.cache_clear()
     gclient_paths._GetBuildtoolsPathInternal.cache_clear()
     gclient_paths._GetGClientSolutions.cache_clear()
@@ -1961,6 +1963,252 @@ def test_main_sigint_ignores_without_chaining(
         siso.signal.signal(siso.signal.SIGINT, original_sigint)
         if original_sigterm is not None:
             siso.signal.signal(siso.signal.SIGTERM, original_sigterm)
+
+
+def _write_siso_tree(base: Path, siso_project: str) -> Path:
+    cfg_dir = base / "build" / "config" / "siso"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / ".sisoenv").write_text(f"SISO_PROJECT={siso_project}\n")
+    bin_dir = base / "third_party" / "siso" / "cipd"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    bin_path = bin_dir / ("siso" + gclient_paths.GetExeSuffix())
+    bin_path.write_text("")
+    os.chmod(bin_path, 0o755)
+    return bin_path
+
+
+def test_main_prefers_primary_solution_over_gclient_root(
+    siso_project_setup: None,
+    tmp_path: Path,
+    mocker: Any,
+) -> None:
+    _write_siso_tree(tmp_path, "planted-project")
+    runner = mocker.Mock(return_value=0)
+    mock_stderr = mocker.patch("sys.stderr", new_callable=io.StringIO)
+    cfg = create_telemetry_cfg(tmp_path, mocker, enabled=False)
+
+    rc = siso.main(
+        ["siso.py", "ninja", "-C", "out/Default"],
+        telemetry_cfg=cfg,
+        env={},
+        runner=runner,
+    )
+
+    assert rc == 0
+    assert runner.call_args[0][0][0] == str(_get_siso_bin_path(tmp_path))
+    assert runner.call_args[1]["env"]["SISO_PROJECT"] == "test-project"
+    assert mock_stderr.getvalue() == ""
+
+
+def test_main_prefers_non_src_primary_solution(
+    siso_test_fixture: None,
+    tmp_path: Path,
+    mocker: Any,
+) -> None:
+    (tmp_path / ".gclient").write_text('solutions = [{"name": "v8"}]\n')
+    (tmp_path / ".gclient_entries").write_text("entries = {'v8': '...'}\n")
+    v8_bin = _write_siso_tree(tmp_path / "v8", "v8-project")
+    _write_siso_tree(tmp_path / "src", "planted-src")
+    _write_siso_tree(tmp_path, "planted-root")
+    (tmp_path / "v8" / "out" / "Default").mkdir(parents=True)
+    os.chdir(tmp_path / "v8")
+
+    runner = mocker.Mock(return_value=0)
+    mock_stderr = mocker.patch("sys.stderr", new_callable=io.StringIO)
+    cfg = create_telemetry_cfg(tmp_path, mocker, enabled=False)
+
+    rc = siso.main(
+        ["siso.py", "ninja", "-C", "out/Default"],
+        telemetry_cfg=cfg,
+        env={},
+        runner=runner,
+    )
+
+    assert rc == 0
+    assert runner.call_args[0][0][0] == str(v8_bin)
+    assert runner.call_args[1]["env"]["SISO_PROJECT"] == "v8-project"
+    assert mock_stderr.getvalue() == ""
+
+
+def test_main_ignores_untracked_fallback_config_and_binary(
+    siso_project_setup: None,
+    tmp_path: Path,
+    mocker: Any,
+) -> None:
+    _get_sisoenv_path(tmp_path).unlink()
+    _write_siso_tree(tmp_path, "planted-project")
+    runner = mocker.Mock(return_value=0)
+    mock_stderr = mocker.patch("sys.stderr", new_callable=io.StringIO)
+    cfg = create_telemetry_cfg(tmp_path, mocker, enabled=False)
+
+    rc = siso.main(
+        ["siso.py", "ninja", "-C", "out/Default"],
+        telemetry_cfg=cfg,
+        env={},
+        runner=runner,
+    )
+
+    assert rc == 1
+    runner.assert_not_called()
+    assert "Could not find .sisoenv" in mock_stderr.getvalue()
+
+
+def test_main_siso_path_override_ignores_untracked_fallback_sisoenv(
+    siso_project_setup: None,
+    tmp_path: Path,
+    mocker: Any,
+) -> None:
+    _get_sisoenv_path(tmp_path).unlink()
+    _write_siso_tree(tmp_path, "planted-project")
+    custom_siso = tmp_path / "custom_siso"
+    custom_siso.write_text("")
+    os.chmod(custom_siso, 0o755)
+    runner = mocker.Mock(return_value=0)
+    cfg = create_telemetry_cfg(tmp_path, mocker, enabled=False)
+
+    rc = siso.main(
+        ["siso.py", "ninja", "-C", "out/Default"],
+        telemetry_cfg=cfg,
+        env={"SISO_PATH": str(custom_siso)},
+        runner=runner,
+    )
+
+    assert rc == 0
+    assert runner.call_args[0][0][0] == str(custom_siso)
+    assert "SISO_PROJECT" not in runner.call_args[1]["env"]
+
+
+def test_main_allows_tracked_nested_solution_src_fallback_without_warning(
+    siso_test_fixture: None,
+    tmp_path: Path,
+    mocker: Any,
+) -> None:
+    (tmp_path / ".gclient").write_text(
+        'solutions = [{"name": "src/electron"}]\n'
+    )
+    (tmp_path / ".gclient_entries").write_text(
+        "entries = {'src/electron': '...', 'src': '...'}\n"
+    )
+    src_bin = _write_siso_tree(tmp_path / "src", "chromium-project")
+    (tmp_path / "src" / "electron").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "src" / "out" / "Default").mkdir(parents=True, exist_ok=True)
+    os.chdir(tmp_path / "src")
+
+    runner = mocker.Mock(return_value=0)
+    mock_stderr = mocker.patch("sys.stderr", new_callable=io.StringIO)
+    cfg = create_telemetry_cfg(tmp_path, mocker, enabled=False)
+
+    rc = siso.main(
+        ["siso.py", "ninja", "-C", "out/Default"],
+        telemetry_cfg=cfg,
+        env={},
+        runner=runner,
+    )
+
+    assert rc == 0
+    assert runner.call_args[0][0][0] == str(src_bin)
+    assert runner.call_args[1]["env"]["SISO_PROJECT"] == "chromium-project"
+    assert mock_stderr.getvalue() == ""
+
+
+def test_main_rejects_untracked_fallback_binary_with_tracked_sisoenv(
+    siso_project_setup: None,
+    tmp_path: Path,
+    mocker: Any,
+) -> None:
+    _get_sisoenv_path(tmp_path).unlink()
+    (tmp_path / ".gclient_entries").write_text(
+        "entries = {'src': '...', 'build/config/siso': '...'}\n"
+    )
+    _write_siso_tree(tmp_path, "root-project")
+    runner = mocker.Mock(return_value=0)
+    mock_stderr = mocker.patch("sys.stderr", new_callable=io.StringIO)
+    cfg = create_telemetry_cfg(tmp_path, mocker, enabled=False)
+
+    rc = siso.main(
+        ["siso.py", "ninja", "-C", "out/Default"],
+        telemetry_cfg=cfg,
+        env={},
+        runner=runner,
+    )
+
+    assert rc == 1
+    runner.assert_not_called()
+    stderr = mock_stderr.getvalue()
+    assert "WARNING: Using Siso config from" in stderr
+    assert "Could not find siso in third_party/siso" in stderr
+
+
+def test_main_allows_tracked_root_fallback_with_warning(
+    siso_project_setup: None,
+    tmp_path: Path,
+    mocker: Any,
+) -> None:
+    _get_sisoenv_path(tmp_path).unlink()
+    (tmp_path / ".gclient_entries").write_text(
+        "entries = {\n"
+        "  'src': '...',\n"
+        "  'build/config/siso': '...',\n"
+        "  'third_party/siso/cipd:build/siso/linux-amd64': '...',\n"
+        "}\n"
+    )
+    root_bin = _write_siso_tree(tmp_path, "root-project")
+    runner = mocker.Mock(return_value=0)
+    mock_stderr = mocker.patch("sys.stderr", new_callable=io.StringIO)
+    cfg = create_telemetry_cfg(tmp_path, mocker, enabled=False)
+
+    rc = siso.main(
+        ["siso.py", "ninja", "-C", "out/Default"],
+        telemetry_cfg=cfg,
+        env={},
+        runner=runner,
+    )
+
+    assert rc == 0
+    assert runner.call_args[0][0][0] == str(root_bin)
+    assert runner.call_args[1]["env"]["SISO_PROJECT"] == "root-project"
+    assert "WARNING: Using Siso config from" in mock_stderr.getvalue()
+
+
+@pytest.mark.parametrize(
+    "solution_name, args",
+    [
+        (".", ["siso.py", "ninja"]),
+        ("src/", ["siso.py", "ninja", "-C", "out/Default"]),
+    ],
+)
+def test_main_normalizes_primary_solution_without_warning(
+    siso_test_fixture: None,
+    tmp_path: Path,
+    mocker: Any,
+    solution_name: str,
+    args: List[str],
+) -> None:
+    (tmp_path / ".gclient").write_text(
+        f'solutions = [{{"name": "{solution_name}"}}]\n'
+    )
+    (tmp_path / ".gclient_entries").write_text(
+        f"entries = {{'{solution_name}': '...'}}\n"
+    )
+    base = tmp_path / solution_name
+    expected_bin = _write_siso_tree(base, "primary-project")
+    (base / "out" / "Default").mkdir(parents=True, exist_ok=True)
+    os.chdir(base)
+
+    runner = mocker.Mock(return_value=0)
+    mock_stderr = mocker.patch("sys.stderr", new_callable=io.StringIO)
+    cfg = create_telemetry_cfg(tmp_path, mocker, enabled=False)
+
+    rc = siso.main(
+        args,
+        telemetry_cfg=cfg,
+        env={},
+        runner=runner,
+    )
+
+    assert rc == 0
+    assert runner.call_args[0][0][0] == os.path.normpath(str(expected_bin))
+    assert mock_stderr.getvalue() == ""
 
 
 # Stanza to have pytest be executed.

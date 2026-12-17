@@ -564,13 +564,6 @@ def main(
     def no_help_flag(args: list[str]) -> bool:
         return {"-h", "--help", "-help"}.isdisjoint(args)
 
-    # Get gclient root + src.
-    primary_solution_path = gclient_paths.GetPrimarySolutionPath(out_dir)
-    gclient_root_path = gclient_paths.FindGclientRoot(out_dir)
-    gclient_src_root_path = None
-    if gclient_root_path:
-        gclient_src_root_path = os.path.join(gclient_root_path, "src")
-
     siso_override_path = env.get("SISO_PATH", "")
     if siso_override_path:
         print(
@@ -586,16 +579,22 @@ def main(
             )
             return 1
 
-    for base_path in set(
-        [primary_solution_path, gclient_root_path, gclient_src_root_path]
-    ):
-        if not base_path:
-            continue
+    for candidate in gclient_paths.GetToolBasePaths(out_dir):
+        base_path = candidate.path
         sisoenv_path = os.path.join(
             base_path, "build", "config", "siso", ".sisoenv"
         )
-        if not os.path.exists(sisoenv_path):
+        if not os.path.exists(sisoenv_path) or not candidate.IsAllowed(
+            sisoenv_path
+        ):
             continue
+        if candidate.should_warn:
+            print(
+                "depot_tools/siso.py: WARNING: Using Siso config from %s "
+                "(outside primary solution %s)."
+                % (base_path, candidate.primary_solution),
+                file=sys.stderr,
+            )
         with open(sisoenv_path) as f:
             for line in f.readlines():
                 k, v = line.rstrip().split("=", 1)
@@ -648,6 +647,10 @@ def main(
         ]
         for siso_path in siso_paths:
             if siso_path and os.path.isfile(siso_path):
+                if siso_path != siso_override_path and not candidate.IsAllowed(
+                    siso_path
+                ):
+                    continue
                 pre_args, subcmd, subcmd_args = split_args(args[1:], siso_path)
 
                 # Sisorc global flags are actually pre-subcommand flags.

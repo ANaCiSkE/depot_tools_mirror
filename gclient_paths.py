@@ -27,6 +27,129 @@ def _HasAncestorIn(path_to_check, directories):
 
 
 @functools.lru_cache
+def _GetGClientEntryDirs(gclient_root, filename=".gclient"):
+    entries_filename = os.path.join(gclient_root, filename + "_entries")
+    if not os.path.exists(entries_filename):
+        return None
+    entries_content = gclient_utils.FileRead(entries_filename)
+    scope = gclient_eval.ParseLocalConfig(entries_content, entries_filename)
+    entries = scope.get("entries", {})
+    entry_dirs = set()
+    for key, url in entries.items():
+        if not url or os.path.isabs(key):
+            continue
+        # CIPD and GCS entries are recorded as "<path>:<pkg-or-object>".
+        entry_path = key.split(":", 1)[0].strip()
+        if not entry_path:
+            continue
+        norm_entry = (
+            os.path.normpath(entry_path.replace("\\", "/"))
+            .replace(os.sep, "/")
+            .replace("\\", "/")
+        )
+        if (
+            norm_entry in (".", "..")
+            or norm_entry.startswith("../")
+            or os.path.isabs(norm_entry)
+        ):
+            continue
+        entry_dirs.add(os.path.normcase(norm_entry))
+    return frozenset(entry_dirs)
+
+
+def _IsPathInGclientEntries(gclient_root, target_path, filename=".gclient"):
+    """Returns whether target_path is under an active .gclient_entries entry.
+
+    Returns True when .gclient_entries does not exist (e.g. in Cog or after an
+    incomplete sync), matching FindGclientRoot().
+    """
+    abs_root = os.path.abspath(gclient_root)
+    entry_dirs = _GetGClientEntryDirs(abs_root, filename)
+    if entry_dirs is None:
+        return True
+
+    abs_target = os.path.abspath(target_path)
+    try:
+        rel_target = os.path.relpath(abs_target, start=abs_root)
+    except ValueError:
+        return False
+    rel_target = rel_target.replace(os.sep, "/").replace("\\", "/")
+    if (
+        rel_target in (".", "..")
+        or rel_target.startswith("../")
+        or os.path.isabs(rel_target)
+    ):
+        return False
+    return _HasAncestorIn(os.path.normcase(rel_target), entry_dirs)
+
+
+class ToolBasePath:
+    """A candidate base directory for locating project-local build tools."""
+
+    def __init__(
+        self, path, is_fallback, should_warn, primary_solution, gclient_root
+    ):
+        self.path = path
+        self.is_fallback = is_fallback
+        self.should_warn = should_warn
+        self.primary_solution = primary_solution
+        self.gclient_root = gclient_root
+
+    def IsAllowed(self, target_path):
+        """Returns whether target_path under this base path may be used."""
+        if not self.is_fallback or not self.gclient_root:
+            return True
+        return _IsPathInGclientEntries(self.gclient_root, target_path)
+
+
+def GetToolBasePaths(from_dir=None, fallback_to_cwd=False):
+    """Returns ToolBasePath candidates in deterministic lookup order.
+
+    Prioritizes the primary solution, then <gclient_root>/src, then
+    <gclient_root>, deduplicated after normalization so leftover files outside
+    the primary solution cannot shadow it.
+    """
+    primary_solution = GetPrimarySolutionPath(from_dir)
+    gclient_root = FindGclientRoot(from_dir or os.getcwd())
+    if fallback_to_cwd:
+        primary_solution = primary_solution or GetPrimarySolutionPath()
+        gclient_root = gclient_root or FindGclientRoot(os.getcwd())
+
+    primary_norm = (
+        os.path.normpath(primary_solution) if primary_solution else None
+    )
+    if not primary_norm and not gclient_root:
+        return []
+
+    raw_paths = [primary_norm]
+    chromium_src_norm = None
+    if gclient_root:
+        raw_paths.append(os.path.normpath(os.path.join(gclient_root, "src")))
+        raw_paths.append(os.path.normpath(gclient_root))
+        chromium_src = GetChromiumSrcPath(from_dir)
+        if fallback_to_cwd:
+            chromium_src = chromium_src or GetChromiumSrcPath()
+        chromium_src_norm = (
+            os.path.normpath(chromium_src) if chromium_src else None
+        )
+
+    candidates = []
+    for base_path in dict.fromkeys(p for p in raw_paths if p):
+        is_fallback = base_path != primary_norm
+        should_warn = is_fallback and base_path != chromium_src_norm
+        candidates.append(
+            ToolBasePath(
+                path=base_path,
+                is_fallback=is_fallback,
+                should_warn=should_warn,
+                primary_solution=primary_norm,
+                gclient_root=gclient_root,
+            )
+        )
+    return candidates
+
+
+@functools.lru_cache
 def FindGclientRoot(from_dir, filename=".gclient"):
     """Tries to find the gclient root."""
     real_from_dir = os.path.abspath(from_dir)

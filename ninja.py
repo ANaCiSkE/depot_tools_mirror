@@ -114,32 +114,28 @@ def main(args):
 
     tool, out_dir = parse_args(args[1:])
 
-    # Get gclient root + src.
-    primary_solution_path = (
-        gclient_paths.GetPrimarySolutionPath(out_dir)
-        or gclient_paths.GetPrimarySolutionPath()
-    )
-    gclient_root_path = gclient_paths.FindGclientRoot(
-        out_dir
-    ) or gclient_paths.FindGclientRoot(os.getcwd())
-    gclient_src_root_path = None
-    if gclient_root_path:
-        gclient_src_root_path = os.path.join(gclient_root_path, "src")
-
-    for base_path in set(
-        [primary_solution_path, gclient_root_path, gclient_src_root_path]
+    for candidate in gclient_paths.GetToolBasePaths(
+        out_dir, fallback_to_cwd=True
     ):
-        if not base_path:
-            continue
         ninja_path = os.path.join(
-            base_path,
+            candidate.path,
             "third_party",
             "ninja",
             "ninja" + gclient_paths.GetExeSuffix(),
         )
-        if os.path.isfile(ninja_path):
-            check_out_dir(tool, out_dir)
-            return caffeinate.call([ninja_path] + args[1:])
+        if not os.path.isfile(ninja_path) or not candidate.IsAllowed(
+            ninja_path
+        ):
+            continue
+        if candidate.should_warn:
+            print(
+                "depot_tools/ninja.py: WARNING: Using Ninja binary from %s "
+                "(outside primary solution %s)."
+                % (ninja_path, candidate.primary_solution),
+                file=sys.stderr,
+            )
+        check_out_dir(tool, out_dir)
+        return caffeinate.call([ninja_path] + args[1:])
 
     return fallback(tool, out_dir, args[1:])
 
