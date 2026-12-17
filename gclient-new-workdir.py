@@ -9,7 +9,6 @@
 
 import argparse
 import ctypes
-import ctypes.util
 import glob
 import os
 import random
@@ -125,8 +124,9 @@ _libc = None
 def clonefile_darwin(src, dst):
     global _libc
     if _libc is None:
-        libc_path = ctypes.util.find_library("c")
-        _libc = ctypes.CDLL(libc_path, use_errno=True)
+        # Pass `None` (`dlopen(NULL)`) instead of `ctypes.util.find_library`,
+        # which checks CWD for `libc.dylib` before system paths on macOS.
+        _libc = ctypes.CDLL(None, use_errno=True)
         _libc.clonefile.argtypes = [
             ctypes.c_char_p,
             ctypes.c_char_p,

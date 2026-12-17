@@ -1,3 +1,5 @@
+import ast
+import errno
 import importlib.machinery
 import importlib.util
 import os
@@ -467,6 +469,57 @@ class TestCopyGnArgs(unittest.TestCase):
 
     def test_main_does_not_copy_gn_args_by_default(self):
         self._run_main(False).assert_not_called()
+
+
+@unittest.skipIf(
+    sys.platform == "win32", "gclient-new-workdir not supported on Windows"
+)
+class TestClonefileDarwin(unittest.TestCase):
+    def test_does_not_import_ctypes_util(self):
+        # On Python 3.14+, importing `ctypes.util` calls `find_library("c")` at
+        # import time on macOS.
+        with open(script_path, encoding="utf-8") as f:
+            tree = ast.parse(f.read(), filename=script_path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+                self.assertNotIn("ctypes.util", names)
+            elif isinstance(node, ast.ImportFrom):
+                self.assertNotEqual(node.module, "ctypes.util")
+                if node.module == "ctypes":
+                    names = [alias.name for alias in node.names]
+                    self.assertNotIn("util", names)
+
+    def test_uses_process_handle_ignoring_cwd_libc(self):
+        mock_lib = MagicMock()
+        mock_lib.clonefile.return_value = 0
+        orig_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "libc.dylib"), "wb"):
+                pass
+            os.chdir(tmp)
+            try:
+                with (
+                    patch.object(gclient_new_workdir, "_libc", None),
+                    patch("ctypes.CDLL", return_value=mock_lib) as mock_cdll,
+                ):
+                    gclient_new_workdir.clonefile_darwin("/src", "/dst")
+            finally:
+                os.chdir(orig_cwd)
+        mock_cdll.assert_called_once_with(None, use_errno=True)
+        mock_lib.clonefile.assert_called_once_with(b"/src", b"/dst", 5)
+
+    def test_raises_oserror_on_failure(self):
+        mock_lib = MagicMock()
+        mock_lib.clonefile.return_value = -1
+        with (
+            patch.object(gclient_new_workdir, "_libc", None),
+            patch("ctypes.CDLL", return_value=mock_lib),
+            patch("ctypes.get_errno", return_value=errno.ENOENT),
+            self.assertRaises(OSError) as ctx,
+        ):
+            gclient_new_workdir.clonefile_darwin("/missing", "/dst")
+        self.assertEqual(ctx.exception.errno, errno.ENOENT)
 
 
 if __name__ == "__main__":
