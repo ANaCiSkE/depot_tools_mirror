@@ -3,8 +3,11 @@
 # found in the LICENSE file.
 
 
+from recipe_engine import post_process
+
 DEPS = [
   "osx_sdk",
+  "recipe_engine/path",
   "recipe_engine/platform",
   "recipe_engine/properties",
   "recipe_engine/raw_io",
@@ -38,6 +41,26 @@ def GenTests(api):
     "ancient_version",
     api.platform.name("mac"),
     api.osx_sdk.macos_version("10.1"),
+  )
+
+  yield api.test(
+    "xcode_select_client",
+    api.platform.name("mac"),
+    api.path.exists(
+      api.path.cast_to_path("/usr/local/bin/xcode_select_client")
+    ),
+    api.post_process(
+      post_process.StepCommandContains,
+      "install xcode",
+      ["-select"],
+    ),
+    api.post_process(post_process.DoesNotRun, "select XCode"),
+    api.post_process(
+      post_process.StepCommandEquals,
+      "reset XCode",
+      ["/usr/local/bin/xcode_select_client", "--reset"],
+    ),
+    api.post_process(post_process.DropExpectation),
   )
 
   bad_versions = [

@@ -15,8 +15,10 @@ from recipe_engine import recipe_api
 # implemented with a proto message.
 _PROPERTY_DEFAULTS = {
   "toolchain_pkg": "infra/tools/mac_toolchain/${platform}",
-  "toolchain_ver": "git_revision:052c60afad74af770f11bf6650ea52483c974078",
+  "toolchain_ver": "git_revision:ef11c38c73e81b8a0c0fbc277af98d547f9c7512",
 }
+
+_XCODE_SELECT_CLIENT = "/usr/local/bin/xcode_select_client"
 
 # Rationalized from https://en.wikipedia.org/wiki/Xcode.
 #
@@ -115,16 +117,21 @@ class OSXSDKApi(recipe_api.RecipeApi):
       yield
       return
 
+    use_xcode_select_client = self.m.path.isfile(_XCODE_SELECT_CLIENT)
     try:
       with self.m.context(infra_steps=True):
-        app = self._ensure_sdk(kind)
-        self.m.step("select XCode", ["sudo", "xcode-select", "--switch", app])
+        app = self._ensure_sdk(kind, select=use_xcode_select_client)
+        if not use_xcode_select_client:
+          self.m.step("select XCode", ["sudo", "xcode-select", "--switch", app])
       yield
     finally:
       with self.m.context(infra_steps=True):
-        self.m.step("reset XCode", ["sudo", "xcode-select", "--reset"])
+        if use_xcode_select_client:
+          self.m.step("reset XCode", [_XCODE_SELECT_CLIENT, "--reset"])
+        else:
+          self.m.step("reset XCode", ["sudo", "xcode-select", "--reset"])
 
-  def _ensure_sdk(self, kind):
+  def _ensure_sdk(self, kind, select=False):
     """Ensures the mac_toolchain tool and OS X SDK packages are installed.
 
     Returns Path to the installed sdk app bundle."""
@@ -155,17 +162,17 @@ class OSXSDKApi(recipe_api.RecipeApi):
         self._sdk_version = _DEFAULT_VERSION_MAP[0][-1]
 
     sdk_app = cache_dir / "XCode.app"
-    self.m.step(
-      "install xcode",
-      [
-        cache_dir / "mac_toolchain",
-        "install",
-        "-kind",
-        kind,
-        "-xcode-version",
-        self._sdk_version,
-        "-output-dir",
-        sdk_app,
-      ],
-    )
+    cmd = [
+      cache_dir / "mac_toolchain",
+      "install",
+      "-kind",
+      kind,
+      "-xcode-version",
+      self._sdk_version,
+      "-output-dir",
+      sdk_app,
+    ]
+    if select:
+      cmd.append("-select")
+    self.m.step("install xcode", cmd)
     return sdk_app
