@@ -9,6 +9,7 @@
 :: Note: we set EnableDelayedExpansion so we can perform string manipulations
 :: in our manifest parsing loop. This only works on Windows XP+.
 setlocal EnableDelayedExpansion
+set "NoDefaultCurrentDirectoryInExePath=1"
 
 :: Get absolute root directory (.js scripts don't handle relative paths well).
 pushd %~dp0..

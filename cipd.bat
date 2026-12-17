@@ -4,6 +4,7 @@
 :: found in the LICENSE file.
 
 setlocal
+set "NoDefaultCurrentDirectoryInExePath=1"
 
 set CIPD_BACKEND=https://chrome-infra-packages.appspot.com
 set VERSION_FILE=%~dp0cipd_client_version

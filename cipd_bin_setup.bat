@@ -4,6 +4,7 @@
 :: found in the LICENSE file.
 
 setlocal
+set "NoDefaultCurrentDirectoryInExePath=1"
 
 set "ROOT=%~dp0\.cipd_bin"
 set "ENSURE=%~dp0\cipd_manifest.txt"

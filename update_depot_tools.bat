@@ -6,6 +6,7 @@
 :: This batch file will try to sync the root directory.
 
 setlocal enabledelayedexpansion
+set "NoDefaultCurrentDirectoryInExePath=1"
 
 :: Windows freaks out if a file is overwritten while it's being executed.  Copy
 :: this script off to a temporary location and reinvoke from there before
