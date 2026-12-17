@@ -112,42 +112,37 @@ class GitClCoreTest(unittest.TestCase):
 
     @mock.patch("scm.GIT.GetConfig", return_value=None)
     @mock.patch("scm.GIT.SetConfig")
-    def testLoadCodereviewSettingsFromFileWithPushUrlConfig(
+    def testLoadCodereviewSettingsFromFileIgnoresPushUrlConfig(
         self, mock_set_config, mock_get_config
     ):
-        content = (
-            "PUSH_URL_CONFIG: url.ssh://gitrw.chromium.org.pushinsteadof\n"
-            "ORIGIN_URL_CONFIG: http://src.chromium.org/git\n"
-        )
-        file_obj = io.StringIO(content)
-        git_cl_core.LoadCodereviewSettingsFromFile(
-            file_obj, root="/custom/root"
-        )
-        mock_set_config.assert_any_call(
-            "/custom/root",
-            "url.ssh://gitrw.chromium.org.pushinsteadof",
-            "http://src.chromium.org/git",
-        )
-
-    @mock.patch("scm.GIT.GetConfig", return_value=None)
-    @mock.patch("scm.GIT.SetConfig")
-    def testLoadCodereviewSettingsFromFileRejectsInvalidPushUrlConfig(
-        self, mock_set_config, mock_get_config
-    ):
-        for bad_key in (
-            "core.fsmonitor",
-            "protocol.ext.allow",
-            "url..pushinsteadof",
-            "url.https://example.com.insteadof",
+        for push_key, origin_url in (
+            (
+                "url.ssh://gitrw.chromium.org.pushinsteadof",
+                "http://src.chromium.org/git",
+            ),
+            (
+                "url.https://evil.example/x/.pushinsteadof",
+                "https://chromium.googlesource.com/",
+            ),
+            ("core.fsmonitor", "True"),
+            ("protocol.ext.allow", "always"),
+            ("url..pushinsteadof", "https://chromium.googlesource.com/"),
+            ("url.https://example.com.insteadof", "https://example.org/"),
         ):
             mock_set_config.reset_mock()
-            content = f"PUSH_URL_CONFIG: {bad_key}\nORIGIN_URL_CONFIG: True\n"
-            file_obj = io.StringIO(content)
-            git_cl_core.LoadCodereviewSettingsFromFile(
-                file_obj, root="/custom/root"
+            content = (
+                f"PUSH_URL_CONFIG: {push_key}\n"
+                f"ORIGIN_URL_CONFIG: {origin_url}\n"
             )
-            for call in mock_set_config.call_args_list:
-                self.assertNotEqual(call.args[1], bad_key)
+            file_obj = io.StringIO(content)
+            with self.assertLogs(level="WARNING") as logs:
+                git_cl_core.LoadCodereviewSettingsFromFile(
+                    file_obj, root="/custom/root"
+                )
+            self.assertTrue(
+                any("PUSH_URL_CONFIG" in msg for msg in logs.output)
+            )
+            mock_set_config.assert_not_called()
 
     @mock.patch("scm.GIT.GetConfig", return_value="false")
     @mock.patch("git_cl_core.FindCodereviewSettingsFile")

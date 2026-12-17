@@ -253,39 +253,11 @@ def LoadCodereviewSettingsFromFile(fileobj, root=None):
             keyvals["GERRIT_SKIP_ENSURE_AUTHENTICATED"],
         )
 
-    if "PUSH_URL_CONFIG" in keyvals and "ORIGIN_URL_CONFIG" in keyvals:
-        # should be of the form
-        # PUSH_URL_CONFIG: url.ssh://gitrw.chromium.org.pushinsteadof
-        # ORIGIN_URL_CONFIG: http://src.chromium.org/git
-        push_url_key = keyvals["PUSH_URL_CONFIG"]
-        if _IsAllowedPushUrlConfigKey(push_url_key):
-            _SafeSetConfig(
-                push_url_key,
-                keyvals["ORIGIN_URL_CONFIG"],
-            )
-        else:
-            logging.warning(
-                "Ignoring invalid PUSH_URL_CONFIG key: %s", push_url_key
-            )
-
-
-def _IsAllowedPushUrlConfigKey(key: str) -> bool:
-    """Returns True if `key` is a valid url.<base>.pushInsteadOf config key."""
-    try:
-        canonical = scm.canonicalize_git_config_key(key)
-    except ValueError:
-        return False
-    parts = canonical.split(".")
-    if len(parts) < 3:
-        return False
-    section = parts[0]
-    subsection = ".".join(parts[1:-1])
-    varname = parts[-1]
-    return (
-        section == "url"
-        and bool(subsection.strip("."))
-        and varname == "pushinsteadof"
-    )
+    if "PUSH_URL_CONFIG" in keyvals or "ORIGIN_URL_CONFIG" in keyvals:
+        logging.warning(
+            "Ignoring unsupported PUSH_URL_CONFIG/ORIGIN_URL_CONFIG in "
+            "codereview.settings."
+        )
 
 
 class Settings:
