@@ -105,6 +105,28 @@ class PluginRequest:
     public_key_credential_request: PublicKeyCredentialRequestOptions
 
 
+def _get_user_verification() -> UserVerificationRequirement:
+    """Resolve user verification requirement, defaulting to DISCOURAGED.
+
+    ReAuth flow is triggered for a user who is already logged in, so we
+    default to DISCOURAGED to only test for user presence and key ownership.
+    LUCI_AUTH_OVERRIDE_FIDO_UV allows opting into another value (e.g.
+    "preferred" on Windows 11 with PIN-enforcing FIDO2 keys such as FIPS keys).
+    """
+    uv_env = os.environ.get("LUCI_AUTH_OVERRIDE_FIDO_UV", "").strip()
+    if not uv_env:
+        return UserVerificationRequirement.DISCOURAGED
+    valid = {uv.value: uv for uv in UserVerificationRequirement}
+    if uv_env.lower() in valid:
+        return valid[uv_env.lower()]
+    logging.warning(
+        "Ignoring invalid LUCI_AUTH_OVERRIDE_FIDO_UV=%r; expected one of: %s.",
+        uv_env,
+        ", ".join(valid),
+    )
+    return UserVerificationRequirement.DISCOURAGED
+
+
 def parse_plugin_request(b: bytes) -> PluginRequest:
     """Parse a plugin request JSON string."""
     j = json.loads(b)
@@ -119,14 +141,7 @@ def parse_plugin_request(b: bytes) -> PluginRequest:
         hints=req.hints,
         # Default to 30s timeout.
         timeout=req.timeout or 30_000,
-        # Discourage UV.
-        #
-        # ReAuth flow is triggered for user who's already logged in, so
-        # there's no need to ask for PIN/password authentication factor.
-        #
-        # Here we only want to test for user presence and ownership of
-        # the private key.
-        user_verification=UserVerificationRequirement.DISCOURAGED,
+        user_verification=_get_user_verification(),
         # Don't support extensions for now.
         extensions=None,
     )
