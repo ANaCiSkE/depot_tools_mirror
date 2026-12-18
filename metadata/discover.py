@@ -6,9 +6,22 @@ import os
 from typing import List
 
 # The base names that are known to be Chromium metadata files.
-_METADATA_FILES = {
-    "README.chromium",
-}
+# Keep in sync with METADATA_FILES in
+# recipes/recipe_modules/metadata_validator/api.py and partybot/discover.py.
+_METADATA_FILES = frozenset(
+    {
+        "README.angle",
+        "README.chromium",
+        "README.crashpad",
+        "README.google",
+        "README.libaom",
+        "README.pdfium",
+        "README.skia",
+        "README.swarming",
+        "README.v8",
+        "README.webrtc",
+    }
+)
 
 
 def is_metadata_file(path: str) -> bool:
